@@ -1,0 +1,136 @@
+module;
+
+#include <blake3/platform.h>
+
+#if defined BLAKE3_USE_ASM
+
+import std_module;
+
+extern "C" void blake3_hash_many_sse2_asm(
+	std::uint8_t const * const * inputs,
+	std::size_t num_inputs,
+	std::size_t blocks,
+	std::uint32_t const key[8],
+	std::uint64_t counter,
+	bool increment_counter,
+	std::uint8_t flags,
+	std::uint8_t flags_start,
+	std::uint8_t flags_end,
+	std::uint8_t * out
+);
+extern "C" void blake3_hash_many_sse41_asm(
+	std::uint8_t const * const * inputs,
+	std::size_t num_inputs,
+	std::size_t blocks,
+	std::uint32_t const key[8],
+	std::uint64_t counter,
+	bool increment_counter,
+	std::uint8_t flags,
+	std::uint8_t flags_start,
+	std::uint8_t flags_end,
+	std::uint8_t * out
+);
+extern "C" void blake3_hash_many_avx2_asm(
+	std::uint8_t const * const * inputs,
+	std::size_t num_inputs,
+	std::size_t blocks,
+	std::uint32_t const key[8],
+	std::uint64_t counter,
+	bool increment_counter,
+	std::uint8_t flags,
+	std::uint8_t flags_start,
+	std::uint8_t flags_end,
+	std::uint8_t * out
+);
+extern "C" void blake3_hash_many_avx512_asm(
+	std::uint8_t const * const * inputs,
+	std::size_t num_inputs,
+	std::size_t blocks,
+	std::uint32_t const key[8],
+	std::uint64_t counter,
+	bool increment_counter,
+	std::uint8_t flags,
+	std::uint8_t flags_start,
+	std::uint8_t flags_end,
+	std::uint8_t * out
+);
+
+extern "C" void blake3_compress_in_place_sse41_asm(
+	std::uint32_t cv[8],
+	std::uint8_t const * block,
+	std::uint8_t block_len,
+	std::uint64_t counter,
+	std::uint8_t flags
+);
+extern "C" void blake3_compress_in_place_sse2_asm(
+	std::uint32_t cv[8],
+	std::uint8_t const * block,
+	std::uint8_t block_len,
+	std::uint64_t counter,
+	std::uint8_t flags
+);
+extern "C" void blake3_compress_in_place_avx512_asm(
+	std::uint32_t cv[8],
+	std::uint8_t const * block,
+	std::uint8_t block_len,
+	std::uint64_t counter,
+	std::uint8_t flags
+);
+
+extern "C" void blake3_compress_xof_sse2_asm(
+	std::uint32_t const cv[8],
+	std::uint8_t const * block,
+	std::uint8_t block_len,
+	std::uint64_t counter,
+	std::uint8_t flags,
+	std::uint8_t out[64]
+);
+extern "C" void blake3_compress_xof_sse41_asm(
+	std::uint32_t const cv[8],
+	std::uint8_t const * block,
+	std::uint8_t block_len,
+	std::uint64_t counter,
+	std::uint8_t flags,
+	std::uint8_t out[64]
+);
+extern "C" void blake3_compress_xof_avx512_asm(
+	std::uint32_t const cv[8],
+	std::uint8_t const * block,
+	std::uint8_t block_len,
+	std::uint64_t counter,
+	std::uint8_t flags,
+	std::uint8_t out[64]
+);
+
+extern "C" void blake3_xof_many_avx512_asm(
+	std::uint32_t const cv[8],
+	std::uint8_t const * block,
+	std::uint8_t block_len,
+	std::uint64_t counter,
+	std::uint8_t flags,
+	std::uint8_t * out,
+	std::size_t outblocks
+);
+
+#endif // BLAKE3_USE_ASM
+
+export module blake3.x86_asm;
+
+#if defined BLAKE3_USE_ASM
+
+export using ::blake3_hash_many_sse2_asm;
+export using ::blake3_hash_many_sse41_asm;
+export using ::blake3_hash_many_avx2_asm;
+export using ::blake3_hash_many_avx512_asm;
+
+export using ::blake3_compress_in_place_sse41_asm;
+export using ::blake3_compress_in_place_sse2_asm;
+export using ::blake3_compress_in_place_avx512_asm;
+
+export using ::blake3_compress_xof_sse2_asm;
+export using ::blake3_compress_xof_sse41_asm;
+export using ::blake3_compress_xof_avx512_asm;
+
+export using ::blake3_xof_many_avx512_asm;
+
+#endif // BLAKE3_USE_ASM
