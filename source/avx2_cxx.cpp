@@ -21,7 +21,7 @@ import std_module;
 
 namespace blake3 {
 
-#define DEGREE 8
+constexpr auto degree = 8;
 
 __m256i loadu(std::uint8_t const src[32]) {
 	return _mm256_loadu_si256(reinterpret_cast<__m256i const *>(src));
@@ -248,7 +248,7 @@ void round_fn(__m256i v[16], __m256i m[16], std::size_t r) {
 	v[4] = rot7(v[4]);
 }
 
-void transpose_vecs(__m256i vecs[DEGREE]) {
+void transpose_vecs(__m256i vecs[degree]) {
 	// Interleave 32-bit lanes. The low unpack is lanes 00/11/44/55, and the high
 	// is 22/33/66/77.
 	__m256i ab_0145 = _mm256_unpacklo_epi32(vecs[0], vecs[1]);
@@ -423,7 +423,7 @@ export void hash_many_avx2_cxx(
 	std::uint8_t flags_end,
 	std::uint8_t * out
 ) {
-	while (num_inputs >= DEGREE) {
+	while (num_inputs >= degree) {
 		hash8_avx2(
 			inputs,
 			blocks,
@@ -436,11 +436,11 @@ export void hash_many_avx2_cxx(
 			out
 		);
 		if (increment_counter) {
-			counter += DEGREE;
+			counter += degree;
 		}
-		inputs += DEGREE;
-		num_inputs -= DEGREE;
-		out = &out[DEGREE * output_length];
+		inputs += degree;
+		num_inputs -= degree;
+		out = &out[degree * output_length];
 	}
 	hash_many_sse41_cxx(
 		inputs,

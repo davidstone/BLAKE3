@@ -17,16 +17,16 @@ import std_module;
 namespace blake3 {
 
 #if defined(BLAKE3_IS_X86)
-	#define MAX_SIMD_DEGREE 16
+	constexpr auto max_simd_degree = 16;
 #elif defined __ARM_NEON
-	#define MAX_SIMD_DEGREE 4
+	constexpr auto max_simd_degree = 4;
 #else
-	#define MAX_SIMD_DEGREE 1
+	constexpr auto max_simd_degree = 1;
 #endif
 
 // There are some places where we want a static size that's equal to the
-// MAX_SIMD_DEGREE, but also at least 2.
-#define MAX_SIMD_DEGREE_OR_2 (MAX_SIMD_DEGREE > 2 ? MAX_SIMD_DEGREE : 2)
+// max_simd_degree, but also at least 2.
+constexpr auto max_simd_degree_or_2 = max_simd_degree > 2 ? max_simd_degree : 2;
 
 constexpr auto chunk_length = 1024;
 constexpr auto max_depth = 54;
@@ -268,7 +268,7 @@ struct chunk_state {
 	std::uint8_t flags;
 };
 
-// Use SIMD parallelism to hash up to MAX_SIMD_DEGREE chunks at the same time
+// Use SIMD parallelism to hash up to max_simd_degree chunks at the same time
 // on a single thread. Write out the chunk chaining values and return the
 // number of chunks hashed. These chunks are never the root and never empty;
 // those cases use a different codepath.
@@ -281,9 +281,9 @@ inline std::size_t compress_chunks_parallel(
 	std::uint8_t * out
 ) {
 	assert(0 < input_len);
-	assert(input_len <= MAX_SIMD_DEGREE * chunk_length);
+	assert(input_len <= max_simd_degree * chunk_length);
 
-	std::uint8_t const * chunks_array[MAX_SIMD_DEGREE];
+	std::uint8_t const * chunks_array[max_simd_degree];
 	std::size_t input_position = 0;
 	std::size_t chunks_array_len = 0;
 	while (input_len - input_position >= chunk_length) {
@@ -320,7 +320,7 @@ inline std::size_t compress_chunks_parallel(
 	}
 }
 
-// Use SIMD parallelism to hash up to MAX_SIMD_DEGREE parents at the same time
+// Use SIMD parallelism to hash up to max_simd_degree parents at the same time
 // on a single thread. Write out the parent chaining values and return the
 // number of parents hashed. (If there's an odd input chaining value left over,
 // return it as an additional output.) These parents are never the root and
@@ -333,9 +333,9 @@ inline std::size_t compress_parents_parallel(
 	std::uint8_t * out
 ) {
 	assert(2 <= num_chaining_values);
-	assert(num_chaining_values <= 2 * MAX_SIMD_DEGREE_OR_2);
+	assert(num_chaining_values <= 2 * max_simd_degree_or_2);
 
-	std::uint8_t const * parents_array[MAX_SIMD_DEGREE_OR_2];
+	std::uint8_t const * parents_array[max_simd_degree_or_2];
 	std::size_t parents_array_len = 0;
 	while (num_chaining_values - (2 * parents_array_len) >= 2) {
 		parents_array[parents_array_len] =
@@ -371,7 +371,7 @@ inline std::size_t compress_parents_parallel(
 
 // The wide helper function returns (writes out) an array of chaining values
 // and returns the length of that array. The number of chaining values returned
-// is the dynamically detected SIMD degree, at most MAX_SIMD_DEGREE. Or fewer,
+// is the dynamically detected SIMD degree, at most max_simd_degree. Or fewer,
 // if the input is shorter than that many chunks. The reason for maintaining a
 // wide array of chaining values going back up the tree, is to allow the
 // implementation to hash as many parents in parallel as possible.
@@ -413,10 +413,10 @@ std::size_t compress_subtree_wide(
 	std::uint64_t right_chunk_counter =
 		chunk_counter + static_cast<std::uint64_t>(left_input_len / chunk_length);
 
-	// Make space for the child outputs. Here we use MAX_SIMD_DEGREE_OR_2 to
+	// Make space for the child outputs. Here we use max_simd_degree_or_2 to
 	// account for the special case of returning 2 outputs when the SIMD degree
 	// is 1.
-	std::uint8_t cv_array[2 * MAX_SIMD_DEGREE_OR_2 * output_length];
+	std::uint8_t cv_array[2 * max_simd_degree_or_2 * output_length];
 	std::size_t degree = simd_degree();
 	if (left_input_len > chunk_length && degree == 1) {
 		// The special case: We always use a degree of at least two, to make
@@ -497,27 +497,27 @@ inline void compress_subtree_to_parent_node(
 ) {
 	assert(input_len > chunk_length);
 
-	std::uint8_t cv_array[MAX_SIMD_DEGREE_OR_2 * output_length];
+	std::uint8_t cv_array[max_simd_degree_or_2 * output_length];
 	std::size_t num_cvs =
 		compress_subtree_wide(input, input_len, key, chunk_counter, flags, cv_array, use_tbb);
-	assert(num_cvs <= MAX_SIMD_DEGREE_OR_2);
-	// The following loop never executes when MAX_SIMD_DEGREE_OR_2 is 2, because
+	assert(num_cvs <= max_simd_degree_or_2);
+	// The following loop never executes when max_simd_degree_or_2 is 2, because
 	// as we just asserted, num_cvs will always be <=2 in that case. But GCC
 	// (particularly GCC 8.5) can't tell that it never executes, and if NDEBUG is
 	// set then it emits incorrect warnings here. We tried a few different
 	// hacks to silence these, but in the end our hacks just produced different
 	// warnings (see https://github.com/BLAKE3-team/BLAKE3/pull/380). Out of
 	// desperation, we ifdef out this entire loop when we know it's not needed.
-#if MAX_SIMD_DEGREE_OR_2 > 2
-	// If MAX_SIMD_DEGREE_OR_2 is greater than 2 and there's enough input,
-	// compress_subtree_wide() returns more than 2 chaining values. Condense
-	// them into 2 by forming parent nodes repeatedly.
-	std::uint8_t out_array[MAX_SIMD_DEGREE_OR_2 * output_length / 2];
-	while (num_cvs > 2) {
-		num_cvs = compress_parents_parallel(cv_array, num_cvs, key, flags, out_array);
-		std::memcpy(cv_array, out_array, num_cvs * output_length);
+	if constexpr (max_simd_degree_or_2 > 2) {
+		// If max_simd_degree_or_2 is greater than 2 and there's enough input,
+		// compress_subtree_wide() returns more than 2 chaining values. Condense
+		// them into 2 by forming parent nodes repeatedly.
+		std::uint8_t out_array[max_simd_degree_or_2 * output_length / 2];
+		while (num_cvs > 2) {
+			num_cvs = compress_parents_parallel(cv_array, num_cvs, key, flags, out_array);
+			std::memcpy(cv_array, out_array, num_cvs * output_length);
+		}
 	}
-#endif
 	std::memcpy(out, cv_array, 2 * output_length);
 }
 
@@ -546,12 +546,12 @@ export struct hasher {
 		self.update_base(input, input_len, use_tbb);
 	}
 	
-	#if defined(BLAKE3_USE_TBB)
+#if defined(BLAKE3_USE_TBB)
 	auto update_tbb(this hasher & self, void const * input, std::size_t input_len) -> void {
 		bool use_tbb = true;
 		self.update_base(input, input_len, use_tbb);
 	}
-	#endif // BLAKE3_USE_TBB
+#endif // BLAKE3_USE_TBB
 	
 	auto finalize_seek(
 		this hasher const & self,

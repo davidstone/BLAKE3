@@ -1213,18 +1213,16 @@ void round_fn16(__m512i v[16], __m512i m[16], std::size_t r) {
 	v[4] = rot7_512(v[4]);
 }
 
-	// 0b10001000, or lanes a0/a2/b0/b2 in little-endian order
-#define LO_IMM8 0x88
-
 __m512i unpack_lo_128(__m512i a, __m512i b) {
-	return _mm512_shuffle_i32x4(a, b, LO_IMM8);
+	// 0b10001000, or lanes a0/a2/b0/b2 in little-endian order
+	constexpr auto lo_imm8 = 0x88;
+	return _mm512_shuffle_i32x4(a, b, lo_imm8);
 }
 
-	// 0b11011101, or lanes a1/a3/b1/b3 in little-endian order
-#define HI_IMM8 0xDD
-
 __m512i unpack_hi_128(__m512i a, __m512i b) {
-	return _mm512_shuffle_i32x4(a, b, HI_IMM8);
+	// 0b11011101, or lanes a1/a3/b1/b3 in little-endian order
+	constexpr auto hi_imm8 = 0xDD;
+	return _mm512_shuffle_i32x4(a, b, hi_imm8);
 }
 
 void transpose_vecs_512(__m512i vecs[16]) {

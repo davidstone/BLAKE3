@@ -21,7 +21,7 @@ import std_module;
 
 namespace blake3 {
 
-#define DEGREE 4
+constexpr auto degree = 4;
 
 #define _mm_shuffle_ps2(a, b, c) \
 	(_mm_castps_si128(_mm_shuffle_ps(_mm_castsi128_ps(a), _mm_castsi128_ps(b), (c))))
@@ -430,7 +430,7 @@ void round_fn(__m128i v[16], __m128i m[16], std::size_t r) {
 	v[4] = rot7(v[4]);
 }
 
-void transpose_vecs(__m128i vecs[DEGREE]) {
+void transpose_vecs(__m128i vecs[degree]) {
 	// Interleave 32-bit lanes. The low unpack is lanes 00/11 and the high is
 	// 22/33. Note that this doesn't split the vector into two lanes, as the
 	// AVX2 counterparts do.
@@ -622,7 +622,7 @@ export void hash_many_sse41_cxx(
 	std::uint8_t flags_end,
 	std::uint8_t * out
 ) {
-	while (num_inputs >= DEGREE) {
+	while (num_inputs >= degree) {
 		hash4_sse41(
 			inputs,
 			blocks,
@@ -635,11 +635,11 @@ export void hash_many_sse41_cxx(
 			out
 		);
 		if (increment_counter) {
-			counter += DEGREE;
+			counter += degree;
 		}
-		inputs += DEGREE;
-		num_inputs -= DEGREE;
-		out = &out[DEGREE * output_length];
+		inputs += degree;
+		num_inputs -= degree;
+		out = &out[degree * output_length];
 	}
 	while (num_inputs > 0) {
 		hash_one_sse41(inputs[0], blocks, key, counter, flags, flags_start, flags_end, out);
