@@ -14,6 +14,8 @@ import bounded;
 import containers;
 import std_module;
 
+using namespace bounded::literal;
+
 namespace blake3 {
 
 #if defined(BLAKE3_IS_X86)
@@ -30,6 +32,11 @@ constexpr auto max_simd_degree_or_2 = max_simd_degree > 2 ? max_simd_degree : 2;
 
 constexpr auto chunk_length = 1024;
 constexpr auto max_depth = 54;
+
+export using key_t = containers::array<
+	std::byte,
+	bounded::constant<key_length>
+>;
 
 // internal flags
 enum blake3_flags {
@@ -74,12 +81,13 @@ struct output_t {
 	auto root_bytes(
 		this output_t const & self,
 		std::uint64_t seek,
-		std::uint8_t * out,
-		std::size_t out_len
+		containers::span<std::byte> out
 	) -> void {
-		if (out_len == 0) {
+		if (containers::is_empty(out)) {
 			return;
 		}
+		auto out_ptr = reinterpret_cast<std::uint8_t *>(containers::data(out));
+		auto out_len = std::size_t(containers::size(out));
 		std::uint64_t output_block_counter = seek / 64;
 		std::size_t offset_within_block = seek % 64;
 		std::uint8_t wide_buf[64];
@@ -94,8 +102,8 @@ struct output_t {
 			);
 			std::size_t const available_bytes = 64 - offset_within_block;
 			std::size_t const bytes = out_len > available_bytes ? available_bytes : out_len;
-			std::memcpy(out, wide_buf + offset_within_block, bytes);
-			out += bytes;
+			std::memcpy(out_ptr, wide_buf + offset_within_block, bytes);
+			out_ptr += bytes;
 			out_len -= bytes;
 			output_block_counter += 1;
 		}
@@ -106,12 +114,12 @@ struct output_t {
 				self.block_len,
 				output_block_counter,
 				self.flags | ROOT,
-				out,
+				out_ptr,
 				out_len / 64
 			);
 		}
 		output_block_counter += out_len / 64;
-		out += out_len & -64UZ;
+		out_ptr += out_len & -64UZ;
 		out_len -= out_len & -64UZ;
 		if (out_len) {
 			compress_xof(
@@ -122,7 +130,7 @@ struct output_t {
 				self.flags | ROOT,
 				wide_buf
 			);
-			std::memcpy(out, wide_buf, out_len);
+			std::memcpy(out_ptr, wide_buf, out_len);
 		}
 	}
 	
@@ -133,15 +141,18 @@ struct output_t {
 	std::uint8_t flags;
 };
 
-auto load_key_words(std::uint8_t const key[key_length], std::uint32_t key_words[8]) -> void {
-	key_words[0] = load32(&key[0 * 4]);
-	key_words[1] = load32(&key[1 * 4]);
-	key_words[2] = load32(&key[2 * 4]);
-	key_words[3] = load32(&key[3 * 4]);
-	key_words[4] = load32(&key[4 * 4]);
-	key_words[5] = load32(&key[5 * 4]);
-	key_words[6] = load32(&key[6 * 4]);
-	key_words[7] = load32(&key[7 * 4]);
+auto load_key_words(
+	key_t const & key,
+	std::uint32_t key_words[8]
+) -> void {
+	key_words[0] = load32(&key[0_bi * 4_bi]);
+	key_words[1] = load32(&key[1_bi * 4_bi]);
+	key_words[2] = load32(&key[2_bi * 4_bi]);
+	key_words[3] = load32(&key[3_bi * 4_bi]);
+	key_words[4] = load32(&key[4_bi * 4_bi]);
+	key_words[5] = load32(&key[5_bi * 4_bi]);
+	key_words[6] = load32(&key[6_bi * 4_bi]);
+	key_words[7] = load32(&key[7_bi * 4_bi]);
 }
 
 inline output_t parent_output(
@@ -526,7 +537,9 @@ export struct hasher {
 		hasher(iv, 0)
 	{
 	}
-	static constexpr auto make_keyed(std::uint8_t const key[key_length]) -> hasher {
+	static constexpr auto make_keyed(
+		key_t const & key
+	) -> hasher {
 		std::uint32_t key_words[8];
 		load_key_words(key, key_words);
 		return hasher(key_words, KEYED_HASH);
@@ -534,8 +547,8 @@ export struct hasher {
 	static constexpr auto make_derived_keyed(void const * context, std::size_t context_len) -> hasher {
 		auto context_hasher = hasher(iv, DERIVE_KEY_CONTEXT);
 		context_hasher.update(context, context_len);
-		std::uint8_t context_key[key_length];
-		context_hasher.finalize(context_key, key_length);
+		key_t context_key;
+		context_hasher.finalize(context_key);
 		std::uint32_t context_key_words[8];
 		load_key_words(context_key, context_key_words);
 		return hasher(context_key_words, DERIVE_KEY_MATERIAL);
@@ -556,21 +569,20 @@ export struct hasher {
 	auto finalize_seek(
 		this hasher const & self,
 		std::uint64_t seek,
-		std::uint8_t * out,
-		std::size_t out_len
+		containers::span<std::byte> const out
 	) -> void {
 		// Explicitly checking for zero avoids causing UB by passing a null pointer
 		// to std::memcpy. This comes up in practice with things like:
 		//   std::vector<std::uint8_t> v;
 		//   hasher.finalize(v.data(), v.size());
-		if (out_len == 0) {
+		if (containers::is_empty(out)) {
 			return;
 		}
 	
 		// If the subtree stack is empty, then the current chunk is the root.
 		if (self.cv_stack_len == 0) {
 			output_t output = self.chunk.output();
-			output.root_bytes(seek, out, out_len);
+			output.root_bytes(seek, out);
 			return;
 		}
 		// If there are any bytes in the chunk state, finalize that chunk and do a
@@ -593,11 +605,11 @@ export struct hasher {
 			output.chaining_value(&parent_block[32]);
 			output = parent_output(parent_block, self.key, self.chunk.flags);
 		}
-		output.root_bytes(seek, out, out_len);
+		output.root_bytes(seek, out);
 	}
 	
-	auto finalize(this hasher const & self, std::uint8_t * out, std::size_t out_len) -> void {
-		self.finalize_seek(0, out, out_len);
+	auto finalize(this hasher const & self, containers::span<std::byte> const out) -> void {
+		self.finalize_seek(0, out);
 	}
 	
 	auto reset(this hasher & self) -> void {

@@ -21,19 +21,29 @@ import std_module;
 using namespace bounded::literal;
 using namespace containers::string_literals;
 
-static void hex_char_value(char c, std::uint8_t * value, bool * valid) {
-	if ('0' <= c && c <= '9') {
-		*value = static_cast<std::uint8_t>(c - '0');
-		*valid = true;
-	} else if ('a' <= c && c <= 'f') {
-		*value = static_cast<std::uint8_t>(10 + c - 'a');
-		*valid = true;
-	} else {
-		*valid = false;
+static auto hex_char_value(char const c) -> bounded::integer<0, 15> {
+	switch (c) {
+		case '0': return 0_bi;
+		case '1': return 1_bi;
+		case '2': return 2_bi;
+		case '3': return 3_bi;
+		case '4': return 4_bi;
+		case '5': return 5_bi;
+		case '6': return 6_bi;
+		case '7': return 7_bi;
+		case '8': return 8_bi;
+		case '9': return 9_bi;
+		case 'a': return 10_bi;
+		case 'b': return 11_bi;
+		case 'c': return 12_bi;
+		case 'd': return 13_bi;
+		case 'e': return 14_bi;
+		case 'f': return 15_bi;
+		default: throw std::runtime_error("Invalid hex char.");
 	}
 }
 
-static int parse_key(containers::string_view const hex_key, std::uint8_t out[blake3::key_length]) {
+static int parse_key(containers::string_view const hex_key, containers::span<std::byte> out) {
 	if (containers::size(hex_key) != 64_bi) {
 		std::println(
 			std::cerr,
@@ -42,19 +52,10 @@ static int parse_key(containers::string_view const hex_key, std::uint8_t out[bla
 		);
 		return 1;
 	}
-	for (auto const n : containers::integer_range(64_bi)) {
-		std::uint8_t value;
-		bool valid;
-		hex_char_value(hex_key[n], &value, &valid);
-		if (!valid) {
-			std::println(std::cerr, "Invalid hex char.");
-			return 1;
-		}
-		if (n % 2_bi == 0) {
-			out[std::size_t(n / 2_bi)] = 0;
-			value <<= 4;
-		}
-		out[std::size_t(n / 2_bi)] += value;
+	for (auto const n : containers::integer_range(32_bi)) {
+		auto const first = hex_char_value(hex_key[n * 2_bi]);
+		auto const second = hex_char_value(hex_key[n * 2_bi + 1_bi]);
+		out[n] = std::byte(first * 16_bi + second);
 	}
 	return 0;
 }
@@ -67,7 +68,7 @@ enum class hasher_mode {
 
 int main(int argc, char ** argv) {
 	std::size_t out_len = blake3::output_length;
-	std::uint8_t key[blake3::key_length];
+	blake3::key_t key;
 	char const * context = "";
 	auto mode = hasher_mode::regular;
 	while (argc > 1) {
@@ -136,17 +137,12 @@ int main(int argc, char ** argv) {
 		hasher.update(buf, buf_len);
 
 		/* TODO: An incremental output reader API to avoid this allocation. */
-		auto out = static_cast<std::uint8_t *>(malloc(out_len));
-		if (out_len > 0 && out == NULL) {
-			std::println(std::cerr, "malloc() failed.");
-			return 1;
+		auto out = containers::vector<std::byte>(containers::repeat_n(bounded::integer(out_len), std::byte(0x00)));
+		hasher.finalize(out);
+		for (auto const value : out) {
+			std::print("{:02x}", unsigned(value));
 		}
-		hasher.finalize(out, out_len);
-		for (std::size_t i = 0; i < out_len; i++) {
-			printf("%02x", out[i]);
-		}
-		printf("\n");
-		free(out);
+		std::println();
 		feature = (feature - mask) & mask;
 	} while (feature != 0);
 	free(buf);
