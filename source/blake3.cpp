@@ -42,219 +42,106 @@ enum blake3_flags {
 	DERIVE_KEY_MATERIAL = 1 << 6,
 };
 
-struct chunk_state {
-	std::uint32_t cv[8];
-	std::uint64_t chunk_counter;
-	std::uint8_t buf[block_length];
-	std::uint8_t buf_len;
-	std::uint8_t blocks_compressed;
-	std::uint8_t flags;
-};
-
-export struct hasher {
-	std::uint32_t key[8];
-	chunk_state chunk;
-	std::uint8_t cv_stack_len;
-	// The stack size is MAX_DEPTH + 1 because we do lazy merging. For example,
-	// with 7 chunks, we have 3 entries in the stack. Adding an 8th chunk
-	// requires a 4th entry, rather than merging everything down to 1, because we
-	// don't know whether more input is coming. This is different from how the
-	// reference implementation does things.
-	std::uint8_t cv_stack[(max_depth + 1) * output_length];
-};
-
-inline void chunk_state_init(chunk_state * self, std::uint32_t const key[8], std::uint8_t flags) {
-	std::memcpy(self->cv, key, key_length);
-	self->chunk_counter = 0;
-	containers::copy(
-		containers::repeat_n(bounded::constant<block_length>, std::uint8_t(0)),
-		self->buf
-	);
-	self->buf_len = 0;
-	self->blocks_compressed = 0;
-	self->flags = flags;
-}
-
-inline void chunk_state_reset(
-	chunk_state * self,
-	std::uint32_t const key[8],
-	std::uint64_t chunk_counter
-) {
-	std::memcpy(self->cv, key, key_length);
-	self->chunk_counter = chunk_counter;
-	self->blocks_compressed = 0;
-	containers::copy(
-		containers::repeat_n(bounded::constant<block_length>, std::uint8_t(0)),
-		self->buf
-	);
-	self->buf_len = 0;
-}
-
-inline std::size_t chunk_state_len(chunk_state const * self) {
-	return (block_length * static_cast<std::size_t>(self->blocks_compressed)) +
-		(static_cast<std::size_t>(self->buf_len));
-}
-
-inline std::size_t chunk_state_fill_buf(
-	chunk_state * self,
-	std::uint8_t const * input,
-	std::size_t input_len
-) {
-	std::size_t take = block_length - (static_cast<std::size_t>(self->buf_len));
-	if (take > input_len) {
-		take = input_len;
+struct output_t {
+	explicit output_t(
+		std::uint32_t const input_cv_[8],
+		std::uint8_t const block_[block_length],
+		std::uint8_t block_len_,
+		std::uint64_t counter_,
+		std::uint8_t flags_
+	):
+		counter(counter_),
+		block_len(block_len_),
+		flags(flags_)
+	{
+		std::memcpy(input_cv, input_cv_, 32);
+		std::memcpy(block, block_, block_length);
 	}
-	std::uint8_t * dest = self->buf + (static_cast<std::size_t>(self->buf_len));
-	std::memcpy(dest, input, take);
-	self->buf_len += static_cast<std::uint8_t>(take);
-	return take;
-}
 
-inline std::uint8_t chunk_state_maybe_start_flag(chunk_state const * self) {
-	if (self->blocks_compressed == 0) {
-		return CHUNK_START;
-	} else {
-		return 0;
+	// Chaining values within a given chunk (specifically the compress_in_place
+	// interface) are represented as words. This avoids unnecessary bytes<->words
+	// conversion overhead in the portable implementation. However, the hash_many
+	// interface handles both user input and parent node blocks, so it accepts
+	// bytes. For that reason, chaining values in the CV stack are represented as
+	// bytes.
+	auto chaining_value(this output_t const & self, std::uint8_t cv[32]) -> void {
+		std::uint32_t cv_words[8];
+		std::memcpy(cv_words, self.input_cv, 32);
+		compress_in_place(cv_words, self.block, self.block_len, self.counter, self.flags);
+		store_cv_words(cv, cv_words);
 	}
-}
-
-typedef struct {
+	
+	auto root_bytes(
+		this output_t const & self,
+		std::uint64_t seek,
+		std::uint8_t * out,
+		std::size_t out_len
+	) -> void {
+		if (out_len == 0) {
+			return;
+		}
+		std::uint64_t output_block_counter = seek / 64;
+		std::size_t offset_within_block = seek % 64;
+		std::uint8_t wide_buf[64];
+		if (offset_within_block) {
+			compress_xof(
+				self.input_cv,
+				self.block,
+				self.block_len,
+				output_block_counter,
+				self.flags | ROOT,
+				wide_buf
+			);
+			std::size_t const available_bytes = 64 - offset_within_block;
+			std::size_t const bytes = out_len > available_bytes ? available_bytes : out_len;
+			std::memcpy(out, wide_buf + offset_within_block, bytes);
+			out += bytes;
+			out_len -= bytes;
+			output_block_counter += 1;
+		}
+		if (out_len / 64) {
+			xof_many(
+				self.input_cv,
+				self.block,
+				self.block_len,
+				output_block_counter,
+				self.flags | ROOT,
+				out,
+				out_len / 64
+			);
+		}
+		output_block_counter += out_len / 64;
+		out += out_len & -64UZ;
+		out_len -= out_len & -64UZ;
+		if (out_len) {
+			compress_xof(
+				self.input_cv,
+				self.block,
+				self.block_len,
+				output_block_counter,
+				self.flags | ROOT,
+				wide_buf
+			);
+			std::memcpy(out, wide_buf, out_len);
+		}
+	}
+	
 	std::uint32_t input_cv[8];
 	std::uint64_t counter;
 	std::uint8_t block[block_length];
 	std::uint8_t block_len;
 	std::uint8_t flags;
-} output_t;
+};
 
-inline output_t make_output(
-	std::uint32_t const input_cv[8],
-	std::uint8_t const block[block_length],
-	std::uint8_t block_len,
-	std::uint64_t counter,
-	std::uint8_t flags
-) {
-	output_t ret;
-	std::memcpy(ret.input_cv, input_cv, 32);
-	std::memcpy(ret.block, block, block_length);
-	ret.block_len = block_len;
-	ret.counter = counter;
-	ret.flags = flags;
-	return ret;
-}
-
-// Chaining values within a given chunk (specifically the compress_in_place
-// interface) are represented as words. This avoids unnecessary bytes<->words
-// conversion overhead in the portable implementation. However, the hash_many
-// interface handles both user input and parent node blocks, so it accepts
-// bytes. For that reason, chaining values in the CV stack are represented as
-// bytes.
-inline void output_chaining_value(output_t const * self, std::uint8_t cv[32]) {
-	std::uint32_t cv_words[8];
-	std::memcpy(cv_words, self->input_cv, 32);
-	compress_in_place(cv_words, self->block, self->block_len, self->counter, self->flags);
-	store_cv_words(cv, cv_words);
-}
-
-inline void output_root_bytes(
-	output_t const * self,
-	std::uint64_t seek,
-	std::uint8_t * out,
-	std::size_t out_len
-) {
-	if (out_len == 0) {
-		return;
-	}
-	std::uint64_t output_block_counter = seek / 64;
-	std::size_t offset_within_block = seek % 64;
-	std::uint8_t wide_buf[64];
-	if (offset_within_block) {
-		compress_xof(
-			self->input_cv,
-			self->block,
-			self->block_len,
-			output_block_counter,
-			self->flags | ROOT,
-			wide_buf
-		);
-		std::size_t const available_bytes = 64 - offset_within_block;
-		std::size_t const bytes = out_len > available_bytes ? available_bytes : out_len;
-		std::memcpy(out, wide_buf + offset_within_block, bytes);
-		out += bytes;
-		out_len -= bytes;
-		output_block_counter += 1;
-	}
-	if (out_len / 64) {
-		xof_many(
-			self->input_cv,
-			self->block,
-			self->block_len,
-			output_block_counter,
-			self->flags | ROOT,
-			out,
-			out_len / 64
-		);
-	}
-	output_block_counter += out_len / 64;
-	out += out_len & -64UZ;
-	out_len -= out_len & -64UZ;
-	if (out_len) {
-		compress_xof(
-			self->input_cv,
-			self->block,
-			self->block_len,
-			output_block_counter,
-			self->flags | ROOT,
-			wide_buf
-		);
-		std::memcpy(out, wide_buf, out_len);
-	}
-}
-
-inline void chunk_state_update(
-	chunk_state * self,
-	std::uint8_t const * input,
-	std::size_t input_len
-) {
-	if (self->buf_len > 0) {
-		std::size_t take = chunk_state_fill_buf(self, input, input_len);
-		input += take;
-		input_len -= take;
-		if (input_len > 0) {
-			compress_in_place(
-				self->cv,
-				self->buf,
-				block_length,
-				self->chunk_counter,
-				self->flags | chunk_state_maybe_start_flag(self)
-			);
-			self->blocks_compressed += 1;
-			self->buf_len = 0;
-			containers::copy(
-				containers::repeat_n(bounded::constant<block_length>, std::uint8_t(0)),
-				self->buf
-			);
-		}
-	}
-
-	while (input_len > block_length) {
-		compress_in_place(
-			self->cv,
-			input,
-			block_length,
-			self->chunk_counter,
-			self->flags | chunk_state_maybe_start_flag(self)
-		);
-		self->blocks_compressed += 1;
-		input += block_length;
-		input_len -= block_length;
-	}
-
-	chunk_state_fill_buf(self, input, input_len);
-}
-
-inline output_t chunk_state_output(chunk_state const * self) {
-	std::uint8_t block_flags = self->flags | chunk_state_maybe_start_flag(self) | CHUNK_END;
-	return make_output(self->cv, self->buf, self->buf_len, self->chunk_counter, block_flags);
+auto load_key_words(std::uint8_t const key[key_length], std::uint32_t key_words[8]) -> void {
+	key_words[0] = load32(&key[0 * 4]);
+	key_words[1] = load32(&key[1 * 4]);
+	key_words[2] = load32(&key[2 * 4]);
+	key_words[3] = load32(&key[3 * 4]);
+	key_words[4] = load32(&key[4 * 4]);
+	key_words[5] = load32(&key[5 * 4]);
+	key_words[6] = load32(&key[6 * 4]);
+	key_words[7] = load32(&key[7 * 4]);
 }
 
 inline output_t parent_output(
@@ -262,7 +149,7 @@ inline output_t parent_output(
 	std::uint32_t const key[8],
 	std::uint8_t flags
 ) {
-	return make_output(key, block, block_length, 0, flags | PARENT);
+	return output_t(key, block, block_length, 0, flags | PARENT);
 }
 
 // Largest power of two less than or equal to x. As a special case, returns 1
@@ -280,6 +167,106 @@ inline std::size_t left_subtree_len(std::size_t input_len) {
 	std::size_t full_chunks = (input_len - 1) / chunk_length;
 	return round_down_to_power_of_2(full_chunks) * chunk_length;
 }
+
+struct chunk_state {
+	explicit constexpr chunk_state(std::uint32_t const key[8], std::uint8_t flags_):
+		flags(flags_)
+	{
+		std::memcpy(cv, key, key_length);
+	}
+
+	auto reset(
+		this chunk_state & self,
+		std::uint32_t const key[8],
+		std::uint64_t const chunk_counter
+	) -> void {
+		self = chunk_state(key, self.flags);
+		self.chunk_counter = chunk_counter;
+	}
+
+	auto len(this chunk_state const & self) -> std::size_t {
+		return
+			(block_length * static_cast<std::size_t>(self.blocks_compressed)) +
+			(static_cast<std::size_t>(self.buf_len));
+	}
+
+	auto fill_buf(
+		this chunk_state & self,
+		std::uint8_t const * input,
+		std::size_t input_len
+	) -> std::size_t {
+		std::size_t take = block_length - (static_cast<std::size_t>(self.buf_len));
+		if (take > input_len) {
+			take = input_len;
+		}
+		std::uint8_t * dest = self.buf + (static_cast<std::size_t>(self.buf_len));
+		std::memcpy(dest, input, take);
+		self.buf_len += static_cast<std::uint8_t>(take);
+		return take;
+	}
+	
+	auto maybe_start_flag(this chunk_state const & self) -> std::uint8_t {
+		if (self.blocks_compressed == 0) {
+			return CHUNK_START;
+		} else {
+			return 0;
+		}
+	}
+
+	auto update(
+		this chunk_state & self,
+		std::uint8_t const * input,
+		std::size_t input_len
+	) -> void {
+		if (self.buf_len > 0) {
+			std::size_t take = self.fill_buf(input, input_len);
+			input += take;
+			input_len -= take;
+			if (input_len > 0) {
+				compress_in_place(
+					self.cv,
+					self.buf,
+					block_length,
+					self.chunk_counter,
+					self.flags | self.maybe_start_flag()
+				);
+				self.blocks_compressed += 1;
+				self.buf_len = 0;
+				containers::copy(
+					containers::repeat_n(bounded::constant<block_length>, std::uint8_t(0)),
+					self.buf
+				);
+			}
+		}
+	
+		while (input_len > block_length) {
+			compress_in_place(
+				self.cv,
+				input,
+				block_length,
+				self.chunk_counter,
+				self.flags | self.maybe_start_flag()
+			);
+			self.blocks_compressed += 1;
+			input += block_length;
+			input_len -= block_length;
+		}
+	
+		self.fill_buf(input, input_len);
+	}
+	
+	auto output(this chunk_state const & self) -> output_t {
+		std::uint8_t block_flags = self.flags | self.maybe_start_flag() | CHUNK_END;
+		return output_t(self.cv, self.buf, self.buf_len, self.chunk_counter, block_flags);
+	}
+	
+	std::uint32_t cv[8];
+	std::uint64_t chunk_counter = 0;
+	std::uint8_t buf[block_length] = {};
+	std::uint8_t buf_len = 0;
+	std::uint8_t blocks_compressed = 0;
+	std::uint8_t flags;
+};
 
 // Use SIMD parallelism to hash up to MAX_SIMD_DEGREE chunks at the same time
 // on a single thread. Write out the chunk chaining values and return the
@@ -322,12 +309,11 @@ inline std::size_t compress_chunks_parallel(
 	// chunk (meaning the empty message) is a different codepath.
 	if (input_len > input_position) {
 		std::uint64_t counter = chunk_counter + static_cast<std::uint64_t>(chunks_array_len);
-		chunk_state chunk_state;
-		chunk_state_init(&chunk_state, key, flags);
-		chunk_state.chunk_counter = counter;
-		chunk_state_update(&chunk_state, &input[input_position], input_len - input_position);
-		output_t output = chunk_state_output(&chunk_state);
-		output_chaining_value(&output, &out[chunks_array_len * output_length]);
+		auto chunk = chunk_state(key, flags);
+		chunk.chunk_counter = counter;
+		chunk.update(&input[input_position], input_len - input_position);
+		output_t output = chunk.output();
+		output.chaining_value(&out[chunks_array_len * output_length]);
 		return chunks_array_len + 1;
 	} else {
 		return chunks_array_len;
@@ -535,299 +521,288 @@ inline void compress_subtree_to_parent_node(
 	std::memcpy(out, cv_array, 2 * output_length);
 }
 
-inline void load_key_words(std::uint8_t const key[key_length], std::uint32_t key_words[8]) {
-	key_words[0] = load32(&key[0 * 4]);
-	key_words[1] = load32(&key[1 * 4]);
-	key_words[2] = load32(&key[2 * 4]);
-	key_words[3] = load32(&key[3 * 4]);
-	key_words[4] = load32(&key[4 * 4]);
-	key_words[5] = load32(&key[5 * 4]);
-	key_words[6] = load32(&key[6 * 4]);
-	key_words[7] = load32(&key[7 * 4]);
-}
-
-inline void hasher_init_base(hasher * self, std::uint32_t const key[8], std::uint8_t flags) {
-	std::memcpy(self->key, key, key_length);
-	chunk_state_init(&self->chunk, key, flags);
-	self->cv_stack_len = 0;
-}
-
-export auto hasher_init(hasher * self) -> void {
-	hasher_init_base(self, iv, 0);
-}
-
-export auto hasher_init_keyed(hasher * self, std::uint8_t const key[key_length]) -> void {
-	std::uint32_t key_words[8];
-	load_key_words(key, key_words);
-	hasher_init_base(self, key_words, KEYED_HASH);
-}
-
-// As described in hasher_push_cv() below, we do "lazy merging", delaying
-// merges until right before the next CV is about to be added. This is
-// different from the reference implementation. Another difference is that we
-// aren't always merging 1 chunk at a time. Instead, each CV might represent
-// any power-of-two number of chunks, as long as the smaller-above-larger stack
-// order is maintained. Instead of the "count the trailing 0-bits" algorithm
-// described in the spec, we use a "count the total number of 1-bits" variant
-// that doesn't require us to retain the subtree size of the CV on top of the
-// stack. The principle is the same: each CV that should remain in the stack is
-// represented by a 1-bit in the total number of chunks (or bytes) so far.
-inline void hasher_merge_cv_stack(hasher * self, std::uint64_t total_len) {
-	std::size_t post_merge_stack_len = static_cast<std::size_t>(std::popcount(total_len));
-	while (self->cv_stack_len > post_merge_stack_len) {
-		std::uint8_t * parent_node = &self->cv_stack[(self->cv_stack_len - 2) * output_length];
-		output_t output = parent_output(parent_node, self->key, self->chunk.flags);
-		output_chaining_value(&output, parent_node);
-		self->cv_stack_len -= 1;
+export struct hasher {
+	constexpr hasher():
+		hasher(iv, 0)
+	{
 	}
-}
-
-// In reference_impl.rs, we merge the new CV with existing CVs from the stack
-// before pushing it. We can do that because we know more input is coming, so
-// we know none of the merges are root.
-//
-// This setting is different. We want to feed as much input as possible to
-// compress_subtree_wide(), without setting aside anything for the chunk_state.
-// If the user gives us 64 KiB, we want to parallelize over all 64 KiB at once
-// as a single subtree, if at all possible.
-//
-// This leads to two problems:
-// 1) This 64 KiB input might be the only call that ever gets made to update.
-//    In this case, the root node of the 64 KiB subtree would be the root node
-//    of the whole tree, and it would need to be ROOT finalized. We can't
-//    compress it until we know.
-// 2) This 64 KiB input might complete a larger tree, whose root node is
-//    similarly going to be the root of the whole tree. For example, maybe
-//    we have 196 KiB (that is, 128 + 64) hashed so far. We can't compress the
-//    node at the root of the 256 KiB subtree until we know how to finalize it.
-//
-// The second problem is solved with "lazy merging". That is, when we're about
-// to add a CV to the stack, we don't merge it with anything first, as the
-// reference impl does. Instead we do merges using the *previous* CV that was
-// added, which is sitting on top of the stack, and we put the new CV
-// (unmerged) on top of the stack afterwards. This guarantees that we never
-// merge the root node until finalize().
-//
-// Solving the first problem requires an additional tool,
-// compress_subtree_to_parent_node(). That function always returns the top
-// *two* chaining values of the subtree it's compressing. We then do lazy
-// merging with each of them separately, so that the second CV will always
-// remain unmerged. (That also helps us support extendable output when we're
-// hashing an input all-at-once.)
-inline void hasher_push_cv(
-	hasher * self,
-	std::uint8_t new_cv[output_length],
-	std::uint64_t chunk_counter
-) {
-	hasher_merge_cv_stack(self, chunk_counter);
-	std::memcpy(&self->cv_stack[self->cv_stack_len * output_length], new_cv, output_length);
-	self->cv_stack_len += 1;
-}
-
-inline void hasher_update_base(
-	hasher * self,
-	void const * input,
-	std::size_t input_len,
-	bool use_tbb
-) {
-	// Explicitly checking for zero avoids causing UB by passing a null pointer
-	// to std::memcpy. This comes up in practice with things like:
-	//   std::vector<std::uint8_t> v;
-	//   hasher_update(&hasher, v.data(), v.size());
-	if (input_len == 0) {
-		return;
+	static constexpr auto make_keyed(std::uint8_t const key[key_length]) -> hasher {
+		std::uint32_t key_words[8];
+		load_key_words(key, key_words);
+		return hasher(key_words, KEYED_HASH);
+	}
+	static constexpr auto make_derived_keyed(void const * context, std::size_t context_len) -> hasher {
+		auto context_hasher = hasher(iv, DERIVE_KEY_CONTEXT);
+		context_hasher.update(context, context_len);
+		std::uint8_t context_key[key_length];
+		context_hasher.finalize(context_key, key_length);
+		std::uint32_t context_key_words[8];
+		load_key_words(context_key, context_key_words);
+		return hasher(context_key_words, DERIVE_KEY_MATERIAL);
 	}
 
-	std::uint8_t const * input_bytes = static_cast<std::uint8_t const *>(input);
-
-	// If we have some partial chunk bytes in the internal chunk_state, we need
-	// to finish that chunk first.
-	if (chunk_state_len(&self->chunk) > 0) {
-		std::size_t take = chunk_length - chunk_state_len(&self->chunk);
-		if (take > input_len) {
-			take = input_len;
-		}
-		chunk_state_update(&self->chunk, input_bytes, take);
-		input_bytes += take;
-		input_len -= take;
-		// If we've filled the current chunk and there's more coming, finalize this
-		// chunk and proceed. In this case we know it's not the root.
-		if (input_len > 0) {
-			output_t output = chunk_state_output(&self->chunk);
-			std::uint8_t chunk_cv[32];
-			output_chaining_value(&output, chunk_cv);
-			hasher_push_cv(self, chunk_cv, self->chunk.chunk_counter);
-			chunk_state_reset(&self->chunk, self->key, self->chunk.chunk_counter + 1);
-		} else {
+	auto update(this hasher & self, void const * input, std::size_t input_len) -> void {
+		bool use_tbb = false;
+		self.update_base(input, input_len, use_tbb);
+	}
+	
+	#if defined(BLAKE3_USE_TBB)
+	auto update_tbb(this hasher & self, void const * input, std::size_t input_len) -> void {
+		bool use_tbb = true;
+		self.update_base(input, input_len, use_tbb);
+	}
+	#endif // BLAKE3_USE_TBB
+	
+	auto finalize_seek(
+		this hasher const & self,
+		std::uint64_t seek,
+		std::uint8_t * out,
+		std::size_t out_len
+	) -> void {
+		// Explicitly checking for zero avoids causing UB by passing a null pointer
+		// to std::memcpy. This comes up in practice with things like:
+		//   std::vector<std::uint8_t> v;
+		//   hasher.finalize(v.data(), v.size());
+		if (out_len == 0) {
 			return;
 		}
-	}
-
-	// Now the chunk_state is clear, and we have more input. If there's more than
-	// a single chunk (so, definitely not the root chunk), hash the largest whole
-	// subtree we can, with the full benefits of SIMD (and maybe in the future,
-	// multi-threading) parallelism. Two restrictions:
-	// - The subtree has to be a power-of-2 number of chunks. Only subtrees along
-	//   the right edge can be incomplete, and we don't know where the right edge
-	//   is going to be until we get to finalize().
-	// - The subtree must evenly divide the total number of chunks up until this
-	//   point (if total is not 0). If the current incomplete subtree is only
-	//   waiting for 1 more chunk, we can't hash a subtree of 4 chunks. We have
-	//   to complete the current subtree first.
-	// Because we might need to break up the input to form powers of 2, or to
-	// evenly divide what we already have, this part runs in a loop.
-	while (input_len > chunk_length) {
-		std::size_t subtree_len = round_down_to_power_of_2(input_len);
-		std::uint64_t count_so_far = self->chunk.chunk_counter * chunk_length;
-		// Shrink the subtree_len until it evenly divides the count so far. We know
-		// that subtree_len itself is a power of 2, so we can use a bitmasking
-		// trick instead of an actual remainder operation. (Note that if the caller
-		// consistently passes power-of-2 inputs of the same size, as is hopefully
-		// typical, this loop condition will always fail, and subtree_len will
-		// always be the full length of the input.)
-		//
-		// An aside: We don't have to shrink subtree_len quite this much. For
-		// example, if count_so_far is 1, we could pass 2 chunks to
-		// compress_subtree_to_parent_node. Since we'll get 2 CVs back, we'll still
-		// get the right answer in the end, and we might get to use 2-way SIMD
-		// parallelism. The problem with this optimization, is that it gets us
-		// stuck always hashing 2 chunks. The total number of chunks will remain
-		// odd, and we'll never graduate to higher degrees of parallelism. See
-		// https://github.com/BLAKE3-team/BLAKE3/issues/69.
-		while (((static_cast<std::uint64_t>(subtree_len - 1)) & count_so_far) != 0) {
-			subtree_len /= 2;
+	
+		// If the subtree stack is empty, then the current chunk is the root.
+		if (self.cv_stack_len == 0) {
+			output_t output = self.chunk.output();
+			output.root_bytes(seek, out, out_len);
+			return;
 		}
-		// The shrunken subtree_len might now be 1 chunk long. If so, hash that one
-		// chunk by itself. Otherwise, compress the subtree into a pair of CVs.
-		std::uint64_t subtree_chunks = subtree_len / chunk_length;
-		if (subtree_len <= chunk_length) {
-			chunk_state chunk_state;
-			chunk_state_init(&chunk_state, self->key, self->chunk.flags);
-			chunk_state.chunk_counter = self->chunk.chunk_counter;
-			chunk_state_update(&chunk_state, input_bytes, subtree_len);
-			output_t output = chunk_state_output(&chunk_state);
-			std::uint8_t cv[output_length];
-			output_chaining_value(&output, cv);
-			hasher_push_cv(self, cv, chunk_state.chunk_counter);
-		} else {
-			// This is the high-performance happy path, though getting here depends
-			// on the caller giving us a long enough input.
-			std::uint8_t cv_pair[2 * output_length];
-			compress_subtree_to_parent_node(
-				input_bytes,
-				subtree_len,
-				self->key,
-				self->chunk.chunk_counter,
-				self->chunk.flags,
-				cv_pair,
-				use_tbb
-			);
-			hasher_push_cv(self, cv_pair, self->chunk.chunk_counter);
-			hasher_push_cv(
-				self,
-				&cv_pair[output_length],
-				self->chunk.chunk_counter + (subtree_chunks / 2)
-			);
+		// If there are any bytes in the chunk state, finalize that chunk and do a
+		// roll-up merge between that chunk hash and every subtree in the stack. In
+		// this case, the extra merge loop at the end of update
+		// guarantees that none of the subtrees in the stack need to be merged with
+		// each other first. Otherwise, if there are no bytes in the chunk state,
+		// then the top of the stack is a chunk hash, and we start the merge from
+		// that.
+		auto const has_chunk_states = self.chunk.len() > 0;
+		// There are always at least 2 CVs in the stack in the empty case.
+		std::size_t cvs_remaining = has_chunk_states ? self.cv_stack_len : self.cv_stack_len - 2;
+		auto output = has_chunk_states ?
+			self.chunk.output() :
+			parent_output(&self.cv_stack[cvs_remaining * 32], self.key, self.chunk.flags);
+		while (cvs_remaining > 0) {
+			cvs_remaining -= 1;
+			std::uint8_t parent_block[block_length];
+			std::memcpy(parent_block, &self.cv_stack[cvs_remaining * 32], 32);
+			output.chaining_value(&parent_block[32]);
+			output = parent_output(parent_block, self.key, self.chunk.flags);
 		}
-		self->chunk.chunk_counter += subtree_chunks;
-		input_bytes += subtree_len;
-		input_len -= subtree_len;
+		output.root_bytes(seek, out, out_len);
+	}
+	
+	auto finalize(this hasher const & self, std::uint8_t * out, std::size_t out_len) -> void {
+		self.finalize_seek(0, out, out_len);
+	}
+	
+	auto reset(this hasher & self) -> void {
+		self.chunk.reset(self.key, 0);
+		self.cv_stack_len = 0;
+	}
+	
+private:
+	explicit constexpr hasher(std::uint32_t const key_[8], std::uint8_t flags):
+		chunk(key_, flags)
+	{
+		std::memcpy(key, key_, key_length);
 	}
 
-	// If there's any remaining input less than a full chunk, add it to the chunk
-	// state. In that case, also do a final merge loop to make sure the subtree
-	// stack doesn't contain any unmerged pairs. The remaining input means we
-	// know these merges are non-root. This merge loop isn't strictly necessary
-	// here, because hasher_push_chunk_cv already does its own merge loop, but it
-	// simplifies hasher_finalize below.
-	if (input_len > 0) {
-		chunk_state_update(&self->chunk, input_bytes, input_len);
-		hasher_merge_cv_stack(self, self->chunk.chunk_counter);
-	}
-}
-
-export auto hasher_update(hasher * self, void const * input, std::size_t input_len) -> void {
-	bool use_tbb = false;
-	hasher_update_base(self, input, input_len, use_tbb);
-}
-
-#if defined(BLAKE3_USE_TBB)
-export auto hasher_update_tbb(hasher * self, void const * input, std::size_t input_len) -> void {
-	bool use_tbb = true;
-	hasher_update_base(self, input, input_len, use_tbb);
-}
-#endif // BLAKE3_USE_TBB
-
-export auto hasher_finalize_seek(
-	hasher const * self,
-	std::uint64_t seek,
-	std::uint8_t * out,
-	std::size_t out_len
-) -> void {
-	// Explicitly checking for zero avoids causing UB by passing a null pointer
-	// to std::memcpy. This comes up in practice with things like:
-	//   std::vector<std::uint8_t> v;
-	//   hasher_finalize(&hasher, v.data(), v.size());
-	if (out_len == 0) {
-		return;
+	// As described in push_cv() below, we do "lazy merging", delaying
+	// merges until right before the next CV is about to be added. This is
+	// different from the reference implementation. Another difference is that we
+	// aren't always merging 1 chunk at a time. Instead, each CV might represent
+	// any power-of-two number of chunks, as long as the smaller-above-larger stack
+	// order is maintained. Instead of the "count the trailing 0-bits" algorithm
+	// described in the spec, we use a "count the total number of 1-bits" variant
+	// that doesn't require us to retain the subtree size of the CV on top of the
+	// stack. The principle is the same: each CV that should remain in the stack is
+	// represented by a 1-bit in the total number of chunks (or bytes) so far.
+	auto merge_cv_stack(this hasher & self, std::uint64_t total_len) -> void {
+		std::size_t post_merge_stack_len = static_cast<std::size_t>(std::popcount(total_len));
+		while (self.cv_stack_len > post_merge_stack_len) {
+			std::uint8_t * parent_node = &self.cv_stack[(self.cv_stack_len - 2) * output_length];
+			output_t output = parent_output(parent_node, self.key, self.chunk.flags);
+			output.chaining_value(parent_node);
+			self.cv_stack_len -= 1;
+		}
 	}
 
-	// If the subtree stack is empty, then the current chunk is the root.
-	if (self->cv_stack_len == 0) {
-		output_t output = chunk_state_output(&self->chunk);
-		output_root_bytes(&output, seek, out, out_len);
-		return;
+	// In reference_impl.rs, we merge the new CV with existing CVs from the stack
+	// before pushing it. We can do that because we know more input is coming, so
+	// we know none of the merges are root.
+	//
+	// This setting is different. We want to feed as much input as possible to
+	// compress_subtree_wide(), without setting aside anything for the chunk_state.
+	// If the user gives us 64 KiB, we want to parallelize over all 64 KiB at once
+	// as a single subtree, if at all possible.
+	//
+	// This leads to two problems:
+	// 1) This 64 KiB input might be the only call that ever gets made to update.
+	//    In this case, the root node of the 64 KiB subtree would be the root node
+	//    of the whole tree, and it would need to be ROOT finalized. We can't
+	//    compress it until we know.
+	// 2) This 64 KiB input might complete a larger tree, whose root node is
+	//    similarly going to be the root of the whole tree. For example, maybe
+	//    we have 196 KiB (that is, 128 + 64) hashed so far. We can't compress the
+	//    node at the root of the 256 KiB subtree until we know how to finalize it.
+	//
+	// The second problem is solved with "lazy merging". That is, when we're about
+	// to add a CV to the stack, we don't merge it with anything first, as the
+	// reference impl does. Instead we do merges using the *previous* CV that was
+	// added, which is sitting on top of the stack, and we put the new CV
+	// (unmerged) on top of the stack afterwards. This guarantees that we never
+	// merge the root node until finalize().
+	//
+	// Solving the first problem requires an additional tool,
+	// compress_subtree_to_parent_node(). That function always returns the top
+	// *two* chaining values of the subtree it's compressing. We then do lazy
+	// merging with each of them separately, so that the second CV will always
+	// remain unmerged. (That also helps us support extendable output when we're
+	// hashing an input all-at-once.)
+	auto push_cv(
+		this hasher & self,
+		std::uint8_t new_cv[output_length],
+		std::uint64_t chunk_counter
+	) -> void {
+		self.merge_cv_stack(chunk_counter);
+		std::memcpy(&self.cv_stack[self.cv_stack_len * output_length], new_cv, output_length);
+		self.cv_stack_len += 1;
 	}
-	// If there are any bytes in the chunk state, finalize that chunk and do a
-	// roll-up merge between that chunk hash and every subtree in the stack. In
-	// this case, the extra merge loop at the end of hasher_update
-	// guarantees that none of the subtrees in the stack need to be merged with
-	// each other first. Otherwise, if there are no bytes in the chunk state,
-	// then the top of the stack is a chunk hash, and we start the merge from
-	// that.
-	output_t output;
-	std::size_t cvs_remaining;
-	if (chunk_state_len(&self->chunk) > 0) {
-		cvs_remaining = self->cv_stack_len;
-		output = chunk_state_output(&self->chunk);
-	} else {
-		// There are always at least 2 CVs in the stack in this case.
-		cvs_remaining = self->cv_stack_len - 2;
-		output = parent_output(&self->cv_stack[cvs_remaining * 32], self->key, self->chunk.flags);
+	
+	auto update_base(
+		this hasher & self,
+		void const * input,
+		std::size_t input_len,
+		bool use_tbb
+	) -> void {
+		// Explicitly checking for zero avoids causing UB by passing a null pointer
+		// to std::memcpy. This comes up in practice with things like:
+		//   std::vector<std::uint8_t> v;
+		//   hasher.update(v.data(), v.size());
+		if (input_len == 0) {
+			return;
+		}
+	
+		std::uint8_t const * input_bytes = static_cast<std::uint8_t const *>(input);
+	
+		// If we have some partial chunk bytes in the internal chunk_state, we need
+		// to finish that chunk first.
+		if (self.chunk.len() > 0) {
+			std::size_t take = chunk_length - self.chunk.len();
+			if (take > input_len) {
+				take = input_len;
+			}
+			self.chunk.update(input_bytes, take);
+			input_bytes += take;
+			input_len -= take;
+			// If we've filled the current chunk and there's more coming, finalize this
+			// chunk and proceed. In this case we know it's not the root.
+			if (input_len > 0) {
+				output_t output = self.chunk.output();
+				std::uint8_t chunk_cv[32];
+				output.chaining_value(chunk_cv);
+				self.push_cv(chunk_cv, self.chunk.chunk_counter);
+				self.chunk.reset(self.key, self.chunk.chunk_counter + 1);
+			} else {
+				return;
+			}
+		}
+	
+		// Now the chunk_state is clear, and we have more input. If there's more than
+		// a single chunk (so, definitely not the root chunk), hash the largest whole
+		// subtree we can, with the full benefits of SIMD (and maybe in the future,
+		// multi-threading) parallelism. Two restrictions:
+		// - The subtree has to be a power-of-2 number of chunks. Only subtrees along
+		//   the right edge can be incomplete, and we don't know where the right edge
+		//   is going to be until we get to finalize().
+		// - The subtree must evenly divide the total number of chunks up until this
+		//   point (if total is not 0). If the current incomplete subtree is only
+		//   waiting for 1 more chunk, we can't hash a subtree of 4 chunks. We have
+		//   to complete the current subtree first.
+		// Because we might need to break up the input to form powers of 2, or to
+		// evenly divide what we already have, this part runs in a loop.
+		while (input_len > chunk_length) {
+			std::size_t subtree_len = round_down_to_power_of_2(input_len);
+			std::uint64_t count_so_far = self.chunk.chunk_counter * chunk_length;
+			// Shrink the subtree_len until it evenly divides the count so far. We know
+			// that subtree_len itself is a power of 2, so we can use a bitmasking
+			// trick instead of an actual remainder operation. (Note that if the caller
+			// consistently passes power-of-2 inputs of the same size, as is hopefully
+			// typical, this loop condition will always fail, and subtree_len will
+			// always be the full length of the input.)
+			//
+			// An aside: We don't have to shrink subtree_len quite this much. For
+			// example, if count_so_far is 1, we could pass 2 chunks to
+			// compress_subtree_to_parent_node. Since we'll get 2 CVs back, we'll still
+			// get the right answer in the end, and we might get to use 2-way SIMD
+			// parallelism. The problem with this optimization, is that it gets us
+			// stuck always hashing 2 chunks. The total number of chunks will remain
+			// odd, and we'll never graduate to higher degrees of parallelism. See
+			// https://github.com/BLAKE3-team/BLAKE3/issues/69.
+			while (((static_cast<std::uint64_t>(subtree_len - 1)) & count_so_far) != 0) {
+				subtree_len /= 2;
+			}
+			// The shrunken subtree_len might now be 1 chunk long. If so, hash that one
+			// chunk by itself. Otherwise, compress the subtree into a pair of CVs.
+			std::uint64_t subtree_chunks = subtree_len / chunk_length;
+			if (subtree_len <= chunk_length) {
+				auto chunk = chunk_state(self.key, self.chunk.flags);
+				chunk.chunk_counter = self.chunk.chunk_counter;
+				chunk.update(input_bytes, subtree_len);
+				output_t output = chunk.output();
+				std::uint8_t cv[output_length];
+				output.chaining_value(cv);
+				self.push_cv(cv, chunk.chunk_counter);
+			} else {
+				// This is the high-performance happy path, though getting here depends
+				// on the caller giving us a long enough input.
+				std::uint8_t cv_pair[2 * output_length];
+				compress_subtree_to_parent_node(
+					input_bytes,
+					subtree_len,
+					self.key,
+					self.chunk.chunk_counter,
+					self.chunk.flags,
+					cv_pair,
+					use_tbb
+				);
+				self.push_cv(cv_pair, self.chunk.chunk_counter);
+				self.push_cv(
+					&cv_pair[output_length],
+					self.chunk.chunk_counter + (subtree_chunks / 2)
+				);
+			}
+			self.chunk.chunk_counter += subtree_chunks;
+			input_bytes += subtree_len;
+			input_len -= subtree_len;
+		}
+	
+		// If there's any remaining input less than a full chunk, add it to the chunk
+		// state. In that case, also do a final merge loop to make sure the subtree
+		// stack doesn't contain any unmerged pairs. The remaining input means we
+		// know these merges are non-root. This merge loop isn't strictly necessary
+		// here, because push_chunk_cv already does its own merge loop, but it
+		// simplifies finalize below.
+		if (input_len > 0) {
+			self.chunk.update(input_bytes, input_len);
+			self.merge_cv_stack(self.chunk.chunk_counter);
+		}
 	}
-	while (cvs_remaining > 0) {
-		cvs_remaining -= 1;
-		std::uint8_t parent_block[block_length];
-		std::memcpy(parent_block, &self->cv_stack[cvs_remaining * 32], 32);
-		output_chaining_value(&output, &parent_block[32]);
-		output = parent_output(parent_block, self->key, self->chunk.flags);
-	}
-	output_root_bytes(&output, seek, out, out_len);
-}
-
-export auto hasher_finalize(hasher const * self, std::uint8_t * out, std::size_t out_len) -> void {
-	hasher_finalize_seek(self, 0, out, out_len);
-}
-
-export auto hasher_reset(hasher * self) -> void {
-	chunk_state_reset(&self->chunk, self->key, 0);
-	self->cv_stack_len = 0;
-}
-
-export auto hasher_init_derive_key_raw(hasher * self, void const * context, std::size_t context_len)
-	-> void {
-	hasher context_hasher;
-	hasher_init_base(&context_hasher, iv, DERIVE_KEY_CONTEXT);
-	hasher_update(&context_hasher, context, context_len);
-	std::uint8_t context_key[key_length];
-	hasher_finalize(&context_hasher, context_key, key_length);
-	std::uint32_t context_key_words[8];
-	load_key_words(context_key, context_key_words);
-	hasher_init_base(self, context_key_words, DERIVE_KEY_MATERIAL);
-}
-
-export auto hasher_init_derive_key(hasher * self, char const * context) -> void {
-	hasher_init_derive_key_raw(self, context, std::char_traits<char>::length(context));
-}
+	
+	std::uint32_t key[8];
+	chunk_state chunk;
+	std::uint8_t cv_stack_len = 0;
+	// The stack size is max_depth + 1 because we do lazy merging. For example,
+	// with 7 chunks, we have 3 entries in the stack. Adding an 8th chunk
+	// requires a 4th entry, rather than merging everything down to 1, because we
+	// don't know whether more input is coming. This is different from how the
+	// reference implementation does things.
+	std::uint8_t cv_stack[(max_depth + 1) * output_length];
+};
 
 } // namespace blake3

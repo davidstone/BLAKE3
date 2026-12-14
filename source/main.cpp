@@ -21,10 +21,6 @@ import std_module;
 using namespace bounded::literal;
 using namespace containers::string_literals;
 
-#define HASH_MODE 0
-#define KEYED_HASH_MODE 1
-#define DERIVE_KEY_MODE 2
-
 static void hex_char_value(char c, std::uint8_t * value, bool * valid) {
 	if ('0' <= c && c <= '9') {
 		*value = static_cast<std::uint8_t>(c - '0');
@@ -63,11 +59,17 @@ static int parse_key(containers::string_view const hex_key, std::uint8_t out[bla
 	return 0;
 }
 
+enum class hasher_mode {
+	regular,
+	key,
+	derive_key,
+};
+
 int main(int argc, char ** argv) {
 	std::size_t out_len = blake3::output_length;
 	std::uint8_t key[blake3::key_length];
 	char const * context = "";
-	std::uint8_t mode = HASH_MODE;
+	auto mode = hasher_mode::regular;
 	while (argc > 1) {
 		if (argc <= 2) {
 			std::println(std::cerr, "Odd number of arguments.");
@@ -84,13 +86,13 @@ int main(int argc, char ** argv) {
 			}
 			out_len = static_cast<std::size_t>(out_len_ll);
 		} else if ("--keyed"_sv == argv_1) {
-			mode = KEYED_HASH_MODE;
+			mode = hasher_mode::key;
 			int ret = parse_key(containers::string_view(argv[2]), key);
 			if (ret != 0) {
 				return ret;
 			}
 		} else if ("--derive-key"_sv == argv_1) {
-			mode = DERIVE_KEY_MODE;
+			mode = hasher_mode::derive_key;
 			context = argv[2];
 		} else {
 			std::println(std::cerr, "Unknown flag.");
@@ -123,15 +125,15 @@ int main(int argc, char ** argv) {
 	do {
 		std::println(std::cerr, "Testing 0x{:08X}", static_cast<unsigned>(feature));
 		blake3::set_cpu_feature_for_tests(feature);
-		blake3::hasher hasher;
-		switch (mode) {
-			case HASH_MODE: blake3::hasher_init(&hasher); break;
-			case KEYED_HASH_MODE: blake3::hasher_init_keyed(&hasher, key); break;
-			case DERIVE_KEY_MODE: blake3::hasher_init_derive_key(&hasher, context); break;
-			default: abort();
-		}
+		auto hasher = [&]{
+			switch (mode) {
+				case hasher_mode::regular: return blake3::hasher();
+				case hasher_mode::key: return blake3::hasher::make_keyed(key);
+				case hasher_mode::derive_key: return blake3::hasher::make_derived_keyed(context, std::char_traits<char>::length(context));
+			}
+		}();
 
-		blake3::hasher_update(&hasher, buf, buf_len);
+		hasher.update(buf, buf_len);
 
 		/* TODO: An incremental output reader API to avoid this allocation. */
 		auto out = static_cast<std::uint8_t *>(malloc(out_len));
@@ -139,7 +141,7 @@ int main(int argc, char ** argv) {
 			std::println(std::cerr, "malloc() failed.");
 			return 1;
 		}
-		blake3::hasher_finalize(&hasher, out, out_len);
+		hasher.finalize(out, out_len);
 		for (std::size_t i = 0; i < out_len; i++) {
 			printf("%02x", out[i]);
 		}
