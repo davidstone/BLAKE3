@@ -15,45 +15,35 @@ result:
 #include <unistd.h>
 
 int main() {
-  // Initialize the hasher.
-  blake3_hasher hasher;
-  blake3_hasher_init(&hasher);
+	// Initialize the hasher.
+	blake3_hasher hasher;
+	blake3_hasher_init(&hasher);
 
-  // Read input bytes from stdin.
-  unsigned char buf[65536];
-  while (1) {
-    ssize_t n = read(STDIN_FILENO, buf, sizeof(buf));
-    if (n > 0) {
-      blake3_hasher_update(&hasher, buf, n);
-    } else if (n == 0) {
-      break; // end of file
-    } else {
-      fprintf(stderr, "read failed: %s\n", strerror(errno));
-      return 1;
-    }
-  }
+	// Read input bytes from stdin.
+	unsigned char buf[65536];
+	while (1) {
+		ssize_t n = read(STDIN_FILENO, buf, sizeof(buf));
+		if (n > 0) {
+			blake3_hasher_update(&hasher, buf, n);
+		} else if (n == 0) {
+			break; // end of file
+		} else {
+			fprintf(stderr, "read failed: %s\n", strerror(errno));
+			return 1;
+		}
+	}
 
-  // Finalize the hash. output_length is the default output length, 32 bytes.
-  std::uint8_t output[output_length];
-  blake3_hasher_finalize(&hasher, output, output_length);
+	// Finalize the hash. output_length is the default output length, 32 bytes.
+	std::uint8_t output[output_length];
+	blake3_hasher_finalize(&hasher, output, output_length);
 
-  // Print the hash as hexadecimal.
-  for (std::size_t i = 0; i < output_length; i++) {
-    printf("%02x", output[i]);
-  }
-  printf("\n");
-  return 0;
+	// Print the hash as hexadecimal.
+	for (std::size_t i = 0; i < output_length; i++) {
+		printf("%02x", output[i]);
+	}
+	printf("\n");
+	return 0;
 }
-```
-
-The code above is included in this directory as `example.c`. If you're
-on x86\_64 with a Unix-like OS, you can compile a working binary like
-this:
-
-```bash
-gcc -O3 -o example example.c blake3.c blake3_dispatch.c blake3_portable.c \
-    blake3_sse2_x86-64_unix.S blake3_sse41_x86-64_unix.S blake3_avx2_x86-64_unix.S \
-    blake3_avx512_x86-64_unix.S
 ```
 
 # API
@@ -62,7 +52,7 @@ gcc -O3 -o example example.c blake3.c blake3_dispatch.c blake3_portable.c \
 
 ```c
 typedef struct {
-  // private fields
+	// private fields
 } blake3_hasher;
 ```
 
@@ -77,8 +67,7 @@ but this implementation doesn't currently support that strategy.
 ## Common API Functions
 
 ```c
-void blake3_hasher_init(
-  blake3_hasher *self);
+void blake3_hasher_init(blake3_hasher *self);
 ```
 
 Initialize a `blake3_hasher` in the default hashing mode.
@@ -87,9 +76,9 @@ Initialize a `blake3_hasher` in the default hashing mode.
 
 ```c
 void blake3_hasher_update(
-  blake3_hasher *self,
-  const void *input,
-  std::size_t input_len);
+	blake3_hasher *self,
+	const void *input,
+	std::size_t input_len);
 ```
 
 Add input to the hasher. This can be called any number of times. This function
@@ -101,9 +90,9 @@ below.
 
 ```c
 void blake3_hasher_finalize(
-  const blake3_hasher *self,
-  std::uint8_t *out,
-  std::size_t out_len);
+	const blake3_hasher *self,
+	std::uint8_t *out,
+	std::size_t out_len);
 ```
 
 Finalize the hasher and return an output of any length, given in bytes.
@@ -116,8 +105,8 @@ callers. See the [Security Notes](#security-notes) below.
 
 ```c
 void blake3_hasher_init_keyed(
-  blake3_hasher *self,
-  const std::uint8_t key[key_length]);
+	blake3_hasher *self,
+	const std::uint8_t key[key_length]);
 ```
 
 Initialize a `blake3_hasher` in the keyed hashing mode. The key must be
@@ -127,8 +116,8 @@ exactly 32 bytes.
 
 ```c
 void blake3_hasher_init_derive_key(
-  blake3_hasher *self,
-  const char *context);
+	blake3_hasher *self,
+	const char *context);
 ```
 
 Initialize a `blake3_hasher` in the key derivation mode. The context
@@ -148,9 +137,9 @@ language bindings, see `blake3_hasher_init_derive_key_raw` below.
 
 ```c
 void blake3_hasher_init_derive_key_raw(
-  blake3_hasher *self,
-  const void *context,
-  std::size_t context_len);
+	blake3_hasher *self,
+	const void *context,
+	std::size_t context_len);
 ```
 
 As `blake3_hasher_init_derive_key` above, except that the context string
@@ -168,9 +157,9 @@ violating the requirement that context strings should be hardcoded.
 
 ```c
 void blake3_hasher_update_tbb(
-  blake3_hasher *self,
-  const void *input,
-  std::size_t input_len);
+	blake3_hasher *self,
+	const void *input,
+	std::size_t input_len);
 ```
 
 Add input to the hasher, using [oneTBB] to process large inputs using multiple
@@ -204,10 +193,10 @@ resources is possible using the [oneTBB] API.
 
 ```c
 void blake3_hasher_finalize_seek(
-  const blake3_hasher *self,
-  std::uint64_t seek,
-  std::uint8_t *out,
-  std::size_t out_len);
+	const blake3_hasher *self,
+	std::uint64_t seek,
+	std::uint8_t *out,
+	std::size_t out_len);
 ```
 
 The same as `blake3_hasher_finalize`, but with an additional `seek`
@@ -218,8 +207,7 @@ function in a loop, incrementing `seek` by the output length each time.
 ---
 
 ```c
-void blake3_hasher_reset(
-  blake3_hasher *self);
+void blake3_hasher_reset(blake3_hasher *self);
 ```
 
 Reset the hasher to its initial state, prior to any calls to

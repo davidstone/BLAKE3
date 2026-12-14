@@ -3,7 +3,7 @@ module;
 #include <blake3/platform.h>
 
 #if defined(BLAKE3_IS_X86)
-	#include <immintrin.h>
+#include <immintrin.h>
 #endif
 
 export module blake3.get_cpu_features;
