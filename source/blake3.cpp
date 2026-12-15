@@ -544,9 +544,11 @@ export struct hasher {
 		load_key_words(key, key_words);
 		return hasher(key_words, KEYED_HASH);
 	}
-	static constexpr auto make_derived_keyed(void const * context, std::size_t context_len) -> hasher {
+	static constexpr auto make_derived_keyed(
+		containers::string_view const context
+	) -> hasher {
 		auto context_hasher = hasher(iv, DERIVE_KEY_CONTEXT);
-		context_hasher.update(context, context_len);
+		context_hasher.update(containers::as_bytes(context));
 		key_t context_key;
 		context_hasher.finalize(context_key);
 		std::uint32_t context_key_words[8];
@@ -554,15 +556,21 @@ export struct hasher {
 		return hasher(context_key_words, DERIVE_KEY_MATERIAL);
 	}
 
-	auto update(this hasher & self, void const * input, std::size_t input_len) -> void {
-		bool use_tbb = false;
-		self.update_base(input, input_len, use_tbb);
+	auto update(
+		this hasher & self,
+		containers::span<std::byte const> const input
+	) -> void {
+		constexpr auto use_tbb = false;
+		self.update_base(input, use_tbb);
 	}
 	
 #if defined(BLAKE3_USE_TBB)
-	auto update_tbb(this hasher & self, void const * input, std::size_t input_len) -> void {
-		bool use_tbb = true;
-		self.update_base(input, input_len, use_tbb);
+	auto update_tbb(
+		this hasher & self,
+		containers::span<std::byte const> const input
+	) -> void {
+		constexpr auto use_tbb = true;
+		self.update_base(input, use_tbb);
 	}
 #endif // BLAKE3_USE_TBB
 	
@@ -688,19 +696,19 @@ private:
 	
 	auto update_base(
 		this hasher & self,
-		void const * input,
-		std::size_t input_len,
+		containers::span<std::byte const> const input,
 		bool use_tbb
 	) -> void {
 		// Explicitly checking for zero avoids causing UB by passing a null pointer
 		// to std::memcpy. This comes up in practice with things like:
 		//   std::vector<std::uint8_t> v;
 		//   hasher.update(v.data(), v.size());
-		if (input_len == 0) {
+		if (containers::is_empty(input)) {
 			return;
 		}
 	
-		std::uint8_t const * input_bytes = static_cast<std::uint8_t const *>(input);
+		auto input_bytes = reinterpret_cast<std::uint8_t const *>(containers::data(input));
+		auto input_len = std::size_t(containers::size(input));
 	
 		// If we have some partial chunk bytes in the internal chunk_state, we need
 		// to finish that chunk first.

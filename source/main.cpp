@@ -69,7 +69,7 @@ enum class hasher_mode {
 int main(int argc, char ** argv) {
 	std::size_t out_len = blake3::output_length;
 	blake3::key_t key;
-	char const * context = "";
+	auto context = ""_sv;
 	auto mode = hasher_mode::regular;
 	while (argc > 1) {
 		if (argc <= 2) {
@@ -94,7 +94,7 @@ int main(int argc, char ** argv) {
 			}
 		} else if ("--derive-key"_sv == argv_1) {
 			mode = hasher_mode::derive_key;
-			context = argv[2];
+			context = containers::string_view(argv[2]);
 		} else {
 			std::println(std::cerr, "Unknown flag.");
 			return 1;
@@ -109,7 +109,7 @@ int main(int argc, char ** argv) {
 	 * than 1 MiB.
 	 */
 	std::size_t buf_capacity = 1 << 20;
-	auto buf = static_cast<std::uint8_t *>(malloc(buf_capacity));
+	auto buf = static_cast<std::byte *>(malloc(buf_capacity));
 	assert(buf != NULL);
 	std::size_t buf_len = 0;
 	while (1) {
@@ -130,11 +130,14 @@ int main(int argc, char ** argv) {
 			switch (mode) {
 				case hasher_mode::regular: return blake3::hasher();
 				case hasher_mode::key: return blake3::hasher::make_keyed(key);
-				case hasher_mode::derive_key: return blake3::hasher::make_derived_keyed(context, std::char_traits<char>::length(context));
+				case hasher_mode::derive_key: return blake3::hasher::make_derived_keyed(context);
 			}
 		}();
 
-		hasher.update(buf, buf_len);
+		hasher.update(containers::span(
+			buf,
+			bounded::assume_in_range<containers::array_size_type<std::byte>>(buf_len)
+		));
 
 		/* TODO: An incremental output reader API to avoid this allocation. */
 		auto out = containers::vector<std::byte>(containers::repeat_n(bounded::integer(out_len), std::byte(0x00)));
