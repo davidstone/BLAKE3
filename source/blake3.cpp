@@ -34,6 +34,11 @@ constexpr auto max_simd_degree_or_2 = max_simd_degree > 2 ? max_simd_degree : 2;
 constexpr auto chunk_length = 1024;
 constexpr auto max_depth = 54;
 
+export using digest = containers::array<
+	std::byte,
+	bounded::constant<output_length>
+>;
+
 export using key_t = containers::array<
 	std::byte,
 	bounded::constant<key_length>
@@ -542,8 +547,7 @@ export struct hasher {
 	) -> hasher {
 		auto context_hasher = hasher(iv, DERIVE_KEY_CONTEXT);
 		context_hasher.update(containers::as_bytes(context));
-		key_t context_key;
-		context_hasher.finalize(context_key);
+		auto const context_key = context_hasher.finalize();
 		std::uint32_t context_key_words[8];
 		load_key_words(context_key, context_key_words);
 		return hasher(context_key_words, DERIVE_KEY_MATERIAL);
@@ -574,8 +578,8 @@ export struct hasher {
 	) -> void {
 		// Explicitly checking for zero avoids causing UB by passing a null pointer
 		// to std::memcpy. This comes up in practice with things like:
-		//   std::vector<std::uint8_t> v;
-		//   hasher.finalize(v.data(), v.size());
+		//   auto v = containers::vector<std::byte>();
+		//   hasher.finalize(v);
 		if (containers::is_empty(out)) {
 			return;
 		}
@@ -611,6 +615,12 @@ export struct hasher {
 	
 	auto finalize(this hasher const & self, containers::span<std::byte> const out) -> void {
 		self.finalize_seek(0, out);
+	}
+	
+	auto finalize(this hasher const & self) -> digest {
+		digest out;
+		self.finalize_seek(0, out);
+		return out;
 	}
 	
 	auto reset(this hasher & self) -> void {
