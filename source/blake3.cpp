@@ -7,6 +7,7 @@ export module blake3.blake3;
 
 import blake3.constants;
 import blake3.dispatch;
+import blake3.invoke_maybe_parallel;
 import blake3.simd_degree;
 import blake3.util;
 
@@ -439,40 +440,32 @@ std::size_t compress_subtree_wide(
 	std::uint8_t * right_cvs = &cv_array[degree * output_length];
 
 	// Recurse!
-	auto left_n = -1UZ;
-	auto right_n = -1UZ;
+	auto left_n = 0UZ;
+	auto right_n = 0UZ;
 
-#if defined(BLAKE3_USE_TBB)
-	compress_subtree_wide_join_tbb(
-		key,
-		flags,
-		use_tbb,
-		// left-hand side
-		input,
-		left_input_len,
-		chunk_counter,
-		cv_array,
-		&left_n,
-		// right-hand side
-		right_input,
-		right_input_len,
-		right_chunk_counter,
-		right_cvs,
-		&right_n
-	);
-#else
-	left_n =
-		compress_subtree_wide(input, left_input_len, key, chunk_counter, flags, cv_array, use_tbb);
-	right_n = compress_subtree_wide(
-		right_input,
-		right_input_len,
-		key,
-		right_chunk_counter,
-		flags,
-		right_cvs,
-		use_tbb
-	);
-#endif // BLAKE3_USE_TBB
+	auto left = [&] noexcept {
+		left_n = compress_subtree_wide(
+			input,
+			left_input_len,
+			key,
+			chunk_counter,
+			flags,
+			cv_array,
+			use_tbb
+		);
+	};
+	auto right = [&] noexcept {
+		right_n = compress_subtree_wide(
+			right_input,
+			right_input_len,
+			key,
+			right_chunk_counter,
+			flags,
+			right_cvs,
+			use_tbb
+		);
+	};
+	invoke_maybe_parallel(left, right, use_tbb);
 
 	// The special case again. If simd_degree=1, then we'll have left_n=1 and
 	// right_n=1. Rather than compressing them into a single output, return
