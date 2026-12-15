@@ -59,14 +59,38 @@ auto finalize_to_hex(blake3::hasher const & hasher, input_length_t const length)
 
 // Run the test with every subset of the CPU features available on this machine
 auto for_each_cpu_feature(auto const function) -> void {
-	static auto const mask = static_cast<int>(blake3::get_cpu_features());
-	auto feature = 0;
-	do {
-		blake3::set_cpu_feature_for_tests(feature);
-		CAPTURE(feature);
-		function();
-		feature = (feature - mask) & mask;
-	} while (feature != 0);
+	static auto const supported = blake3::get_cpu_features();
+	for (auto const sse2 : {false, true}) {
+		if (!supported.sse2 and sse2) {
+			continue;
+		}
+		CAPTURE(sse2);
+		for (auto const sse41 : {false, true}) {
+			if (!supported.sse41 and sse41) {
+				continue;
+			}
+			CAPTURE(sse41);
+			for (auto const avx2 : {false, true}) {
+				if (!supported.avx2 and avx2) {
+					continue;
+				}
+				CAPTURE(avx2);
+				for (auto const avx512 : {false, true}) {
+					if (!supported.avx512 and avx512) {
+						continue;
+					}
+					CAPTURE(avx512);
+					blake3::set_cpu_feature_for_tests(blake3::cpu_features{
+						.sse2 = sse2,
+						.sse41 = sse41,
+						.avx2 = avx2,
+						.avx512 = avx512,
+					});
+					function();
+				}
+			}
+		}
+	}
 }
 
 auto check_mode(char const * const mode, auto const make_hasher) -> void {

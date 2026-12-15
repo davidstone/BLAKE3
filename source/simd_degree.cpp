@@ -12,13 +12,13 @@ namespace blake3 {
 export constexpr auto simd_degree() -> std::size_t {
 #if defined(BLAKE3_IS_X86)
 	auto const features = get_cpu_features();
-	if ((features & AVX512F) and (features & AVX512VL)) {
+	if (features.avx512) {
 		return 16;
-	} else if (features & AVX2) {
+	} else if (features.avx2) {
 		return 8;
-	} else if (features & SSE41) {
+	} else if (features.sse41) {
 		return 4;
-	} else if (features & SSE2) {
+	} else if (features.sse2) {
 		return 4;
 	} else {
 		return 1;

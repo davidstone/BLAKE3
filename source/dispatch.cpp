@@ -78,13 +78,13 @@ export auto hash_many(
 	};
 #if defined(BLAKE3_IS_X86)
 	auto const features = get_cpu_features();
-	if ((features & AVX512F) and (features & AVX512VL)) {
+	if (features.avx512) {
 		call(hash_many_avx512);
-	} else if (features & AVX2) {
+	} else if (features.avx2) {
 		call(hash_many_avx2);
-	} else if (features & SSE41) {
+	} else if (features.sse41) {
 		call(hash_many_sse41);
-	} else if (features & SSE2) {
+	} else if (features.sse2) {
 		call(hash_many_sse2);
 	} else {
 		call(hash_many_portable);
@@ -106,11 +106,11 @@ export auto compress_in_place(
 	auto call = [&](auto const function) { function(cv, block, block_len, counter, flags); };
 #if defined(BLAKE3_IS_X86)
 	auto const features = get_cpu_features();
-	if (features & AVX512VL) {
+	if (features.avx512) {
 		call(compress_in_place_avx512);
-	} else if (features & SSE41) {
+	} else if (features.sse41) {
 		call(compress_in_place_sse41);
-	} else if (features & SSE2) {
+	} else if (features.sse2) {
 		call(compress_in_place_sse2);
 	} else {
 		call(compress_in_place_portable);
@@ -133,11 +133,11 @@ export auto compress_xof(
 	};
 #if defined(BLAKE3_IS_X86)
 	auto const features = get_cpu_features();
-	if (features & AVX512VL) {
+	if (features.avx512) {
 		call(compress_xof_avx512);
-	} else if (features & SSE41) {
+	} else if (features.sse41) {
 		call(compress_xof_sse41);
-	} else if (features & SSE2) {
+	} else if (features.sse2) {
 		call(compress_xof_sse2);
 	} else {
 		call(compress_xof_portable);
@@ -161,7 +161,7 @@ export auto xof_many(
 		return;
 	}
 	auto const features = get_cpu_features();
-	if (features & AVX512VL) {
+	if (features.avx512) {
 		xof_many_avx512(cv, block, block_len, counter, flags, out, outblocks);
 		return;
 	}
