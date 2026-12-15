@@ -322,7 +322,7 @@ export void compress_xof_sse2_cxx(
 	storeu(xorv(rows[3], loadu(reinterpret_cast<std::uint8_t const *>(&cv[4]))), &out[48]);
 }
 
-void round_fn(__m128i v[16], __m128i m[16], std::size_t r) {
+[[gnu::always_inline]] void round_fn(__m128i v[16], __m128i m[16], std::size_t r) {
 	v[0] = addv(v[0], m[static_cast<std::size_t>(message_schedule[r][0])]);
 	v[1] = addv(v[1], m[static_cast<std::size_t>(message_schedule[r][2])]);
 	v[2] = addv(v[2], m[static_cast<std::size_t>(message_schedule[r][4])]);

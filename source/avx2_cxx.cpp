@@ -132,7 +132,7 @@ __m256i rot7(__m256i x) {
 	return _mm256_or_si256(_mm256_srli_epi32(x, 7), _mm256_slli_epi32(x, 32 - 7));
 }
 
-void round_fn(__m256i v[16], __m256i m[16], std::size_t r) {
+[[gnu::always_inline]] void round_fn(__m256i v[16], __m256i m[16], std::size_t r) {
 	v[0] = addv(v[0], m[static_cast<std::size_t>(message_schedule[r][0])]);
 	v[1] = addv(v[1], m[static_cast<std::size_t>(message_schedule[r][2])]);
 	v[2] = addv(v[2], m[static_cast<std::size_t>(message_schedule[r][4])]);

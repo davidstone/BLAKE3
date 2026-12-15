@@ -401,7 +401,7 @@ export void compress_in_place_avx512_cxx(
  * ----------------------------------------------------------------------------
  */
 
-void round_fn4(__m128i v[16], __m128i m[16], std::size_t r) {
+ [[gnu::always_inline]] void round_fn4(__m128i v[16], __m128i m[16], std::size_t r) {
 	v[0] = add_128(v[0], m[static_cast<std::size_t>(message_schedule[r][0])]);
 	v[1] = add_128(v[1], m[static_cast<std::size_t>(message_schedule[r][2])]);
 	v[2] = add_128(v[2], m[static_cast<std::size_t>(message_schedule[r][4])]);
@@ -751,7 +751,7 @@ static void xof4_avx512(
  * ----------------------------------------------------------------------------
  */
 
-void round_fn8(__m256i v[16], __m256i m[16], std::size_t r) {
+[[gnu::always_inline]] void round_fn8(__m256i v[16], __m256i m[16], std::size_t r) {
 	v[0] = add_256(v[0], m[static_cast<std::size_t>(message_schedule[r][0])]);
 	v[1] = add_256(v[1], m[static_cast<std::size_t>(message_schedule[r][2])]);
 	v[2] = add_256(v[2], m[static_cast<std::size_t>(message_schedule[r][4])]);
@@ -1097,7 +1097,7 @@ static void xof8_avx512(
  * ----------------------------------------------------------------------------
  */
 
-void round_fn16(__m512i v[16], __m512i m[16], std::size_t r) {
+ [[gnu::always_inline]] void round_fn16(__m512i v[16], __m512i m[16], std::size_t r) {
 	v[0] = add_512(v[0], m[static_cast<std::size_t>(message_schedule[r][0])]);
 	v[1] = add_512(v[1], m[static_cast<std::size_t>(message_schedule[r][2])]);
 	v[2] = add_512(v[2], m[static_cast<std::size_t>(message_schedule[r][4])]);
