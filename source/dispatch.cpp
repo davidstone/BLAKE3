@@ -142,8 +142,9 @@ export auto compress_xof(
 	} else {
 		call(compress_xof_portable);
 	}
-#endif
+#else
 	call(compress_xof_portable);
+#endif
 }
 
 export auto xof_many(
