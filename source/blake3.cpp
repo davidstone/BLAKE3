@@ -31,7 +31,6 @@ namespace blake3 {
 // max_simd_degree, but also at least 2.
 constexpr auto max_simd_degree_or_2 = max_simd_degree > 2 ? max_simd_degree : 2;
 
-constexpr auto chunk_length = 1024;
 constexpr auto max_depth = 54;
 
 export using digest = containers::array<

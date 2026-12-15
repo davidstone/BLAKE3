@@ -7,6 +7,7 @@ namespace blake3 {
 export constexpr auto key_length = 32;
 export constexpr auto output_length = 32;
 export constexpr auto block_length = 64;
+export constexpr auto chunk_length = 1024;
 
 export constexpr std::uint32_t iv[8] = {
 	0x6A09E667,

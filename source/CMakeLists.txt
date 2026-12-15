@@ -48,3 +48,13 @@ target_link_libraries(blake3-test PRIVATE
 )
 
 add_test(blake3-test blake3-test)
+
+add_executable(blake3-benchmark)
+target_sources(blake3-benchmark PUBLIC FILE_SET CXX_MODULES FILES
+benchmark.cpp
+)
+target_link_libraries(blake3-benchmark PRIVATE
+	blake3
+	benchmark_main
+	strict_defaults
+)
