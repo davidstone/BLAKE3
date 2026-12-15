@@ -19,10 +19,10 @@ target_sources(blake3 PUBLIC FILE_SET CXX_MODULES FILES
 
 target_link_libraries(blake3
 	PUBLIC
+		containers
 		std_module
 	PRIVATE
 		blake3-asm
-		containers
 		strict_defaults
 )
 
@@ -33,11 +33,17 @@ if(BLAKE3_USE_TBB)
 	target_link_libraries(blake3 PRIVATE TBB::tbb)
 endif()
 
-add_executable(blake3-test
-	main.cpp
+add_executable(blake3_test
+	test.cpp
 )
-target_link_libraries(blake3-test PRIVATE blake3 strict_defaults)
+target_compile_definitions(blake3_test PRIVATE
+	BLAKE3_TEST_VECTORS_PATH="${PROJECT_SOURCE_DIR}/test/test_vectors.json"
+)
+target_link_libraries(blake3_test PRIVATE
+	blake3
+	doctest::doctest_with_main
+	nlohmann_json_modules
+	strict_defaults
+)
 
-add_test(NAME blake3-testing
-	COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/test.py" "$<TARGET_FILE:blake3-test>"
-)
+add_test(blake3_test blake3_test)
