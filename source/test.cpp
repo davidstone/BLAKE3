@@ -1,4 +1,8 @@
+module;
+
 #include <doctest/doctest.h>
+
+export module blake3.test;
 
 import blake3.blake3;
 import blake3.constants;
@@ -8,8 +12,6 @@ import bounded;
 import containers;
 import nlohmann.json;
 import std_module;
-
-namespace {
 
 using namespace bounded::literal;
 
@@ -115,5 +117,3 @@ TEST_CASE("derive_key") {
 		);
 	});
 }
-
-} // namespace

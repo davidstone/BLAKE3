@@ -33,17 +33,18 @@ if(BLAKE3_USE_TBB)
 	target_link_libraries(blake3 PRIVATE TBB::tbb)
 endif()
 
-add_executable(blake3_test
+add_executable(blake3-test)
+target_sources(blake3-test PUBLIC FILE_SET CXX_MODULES FILES
 	test.cpp
 )
-target_compile_definitions(blake3_test PRIVATE
+target_compile_definitions(blake3-test PRIVATE
 	BLAKE3_TEST_VECTORS_PATH="${PROJECT_SOURCE_DIR}/test/test_vectors.json"
 )
-target_link_libraries(blake3_test PRIVATE
+target_link_libraries(blake3-test PRIVATE
 	blake3
 	doctest::doctest_with_main
 	nlohmann_json_modules
 	strict_defaults
 )
 
-add_test(blake3_test blake3_test)
+add_test(blake3-test blake3-test)
