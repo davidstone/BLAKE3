@@ -3,7 +3,11 @@ export module blake3.portable;
 import blake3.constants;
 import blake3.util;
 
+import bounded;
+import containers;
 import std_module;
+
+using namespace bounded::literal;
 
 namespace blake3 {
 
@@ -26,21 +30,25 @@ inline void g(
 	state[b] = std::rotr(state[b] ^ state[c], 7);
 }
 
-inline void round_fn(std::uint32_t state[16], std::uint32_t const * msg, std::size_t round) {
+inline auto round_fn(
+	std::uint32_t state[16],
+	std::uint32_t const * msg,
+	bounded::integer<0, 6> const round
+) -> void {
 	// Select the message schedule based on the round.
-	std::uint8_t const * schedule = message_schedule[round];
+	auto const & schedule = message_schedule[round];
 
 	// Mix the columns.
-	g(state, 0, 4, 8, 12, msg[schedule[0]], msg[schedule[1]]);
-	g(state, 1, 5, 9, 13, msg[schedule[2]], msg[schedule[3]]);
-	g(state, 2, 6, 10, 14, msg[schedule[4]], msg[schedule[5]]);
-	g(state, 3, 7, 11, 15, msg[schedule[6]], msg[schedule[7]]);
+	g(state, 0, 4, 8, 12, msg[schedule[0_bi]], msg[schedule[1_bi]]);
+	g(state, 1, 5, 9, 13, msg[schedule[2_bi]], msg[schedule[3_bi]]);
+	g(state, 2, 6, 10, 14, msg[schedule[4_bi]], msg[schedule[5_bi]]);
+	g(state, 3, 7, 11, 15, msg[schedule[6_bi]], msg[schedule[7_bi]]);
 
 	// Mix the rows.
-	g(state, 0, 5, 10, 15, msg[schedule[8]], msg[schedule[9]]);
-	g(state, 1, 6, 11, 12, msg[schedule[10]], msg[schedule[11]]);
-	g(state, 2, 7, 8, 13, msg[schedule[12]], msg[schedule[13]]);
-	g(state, 3, 4, 9, 14, msg[schedule[14]], msg[schedule[15]]);
+	g(state, 0, 5, 10, 15, msg[schedule[8_bi]], msg[schedule[9_bi]]);
+	g(state, 1, 6, 11, 12, msg[schedule[10_bi]], msg[schedule[11_bi]]);
+	g(state, 2, 7, 8, 13, msg[schedule[12_bi]], msg[schedule[13_bi]]);
+	g(state, 3, 4, 9, 14, msg[schedule[14_bi]], msg[schedule[15_bi]]);
 }
 
 inline void compress_pre(
@@ -86,13 +94,13 @@ inline void compress_pre(
 	state[14] = static_cast<std::uint32_t>(block_len);
 	state[15] = static_cast<std::uint32_t>(flags);
 
-	round_fn(state, &block_words[0], 0);
-	round_fn(state, &block_words[0], 1);
-	round_fn(state, &block_words[0], 2);
-	round_fn(state, &block_words[0], 3);
-	round_fn(state, &block_words[0], 4);
-	round_fn(state, &block_words[0], 5);
-	round_fn(state, &block_words[0], 6);
+	round_fn(state, &block_words[0], 0_bi);
+	round_fn(state, &block_words[0], 1_bi);
+	round_fn(state, &block_words[0], 2_bi);
+	round_fn(state, &block_words[0], 3_bi);
+	round_fn(state, &block_words[0], 4_bi);
+	round_fn(state, &block_words[0], 5_bi);
+	round_fn(state, &block_words[0], 6_bi);
 }
 
 export auto compress_in_place_portable(

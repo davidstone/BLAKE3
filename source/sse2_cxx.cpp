@@ -15,9 +15,12 @@ export module blake3.sse2_cxx;
 import blake3.constants;
 import blake3.util;
 
+import bounded;
 import std_module;
 
 #pragma clang attribute push(__attribute__((target("sse2"))), apply_to = function)
+
+using namespace bounded::literal;
 
 namespace blake3 {
 
@@ -322,11 +325,15 @@ export void compress_xof_sse2_cxx(
 	storeu(xorv(rows[3], loadu(reinterpret_cast<std::uint8_t const *>(&cv[4]))), &out[48]);
 }
 
-[[gnu::always_inline]] void round_fn(__m128i v[16], __m128i m[16], std::size_t r) {
-	v[0] = addv(v[0], m[static_cast<std::size_t>(message_schedule[r][0])]);
-	v[1] = addv(v[1], m[static_cast<std::size_t>(message_schedule[r][2])]);
-	v[2] = addv(v[2], m[static_cast<std::size_t>(message_schedule[r][4])]);
-	v[3] = addv(v[3], m[static_cast<std::size_t>(message_schedule[r][6])]);
+[[gnu::always_inline]] auto round_fn(
+	__m128i v[16],
+	__m128i m[16],
+	bounded::integer<0, 6> const r
+) -> void {
+	v[0] = addv(v[0], m[static_cast<std::size_t>(message_schedule[r][0_bi])]);
+	v[1] = addv(v[1], m[static_cast<std::size_t>(message_schedule[r][2_bi])]);
+	v[2] = addv(v[2], m[static_cast<std::size_t>(message_schedule[r][4_bi])]);
+	v[3] = addv(v[3], m[static_cast<std::size_t>(message_schedule[r][6_bi])]);
 	v[0] = addv(v[0], v[4]);
 	v[1] = addv(v[1], v[5]);
 	v[2] = addv(v[2], v[6]);
@@ -351,10 +358,10 @@ export void compress_xof_sse2_cxx(
 	v[5] = rot12(v[5]);
 	v[6] = rot12(v[6]);
 	v[7] = rot12(v[7]);
-	v[0] = addv(v[0], m[static_cast<std::size_t>(message_schedule[r][1])]);
-	v[1] = addv(v[1], m[static_cast<std::size_t>(message_schedule[r][3])]);
-	v[2] = addv(v[2], m[static_cast<std::size_t>(message_schedule[r][5])]);
-	v[3] = addv(v[3], m[static_cast<std::size_t>(message_schedule[r][7])]);
+	v[0] = addv(v[0], m[static_cast<std::size_t>(message_schedule[r][1_bi])]);
+	v[1] = addv(v[1], m[static_cast<std::size_t>(message_schedule[r][3_bi])]);
+	v[2] = addv(v[2], m[static_cast<std::size_t>(message_schedule[r][5_bi])]);
+	v[3] = addv(v[3], m[static_cast<std::size_t>(message_schedule[r][7_bi])]);
 	v[0] = addv(v[0], v[4]);
 	v[1] = addv(v[1], v[5]);
 	v[2] = addv(v[2], v[6]);
@@ -380,10 +387,10 @@ export void compress_xof_sse2_cxx(
 	v[6] = rot7(v[6]);
 	v[7] = rot7(v[7]);
 
-	v[0] = addv(v[0], m[static_cast<std::size_t>(message_schedule[r][8])]);
-	v[1] = addv(v[1], m[static_cast<std::size_t>(message_schedule[r][10])]);
-	v[2] = addv(v[2], m[static_cast<std::size_t>(message_schedule[r][12])]);
-	v[3] = addv(v[3], m[static_cast<std::size_t>(message_schedule[r][14])]);
+	v[0] = addv(v[0], m[static_cast<std::size_t>(message_schedule[r][8_bi])]);
+	v[1] = addv(v[1], m[static_cast<std::size_t>(message_schedule[r][10_bi])]);
+	v[2] = addv(v[2], m[static_cast<std::size_t>(message_schedule[r][12_bi])]);
+	v[3] = addv(v[3], m[static_cast<std::size_t>(message_schedule[r][14_bi])]);
 	v[0] = addv(v[0], v[5]);
 	v[1] = addv(v[1], v[6]);
 	v[2] = addv(v[2], v[7]);
@@ -408,10 +415,10 @@ export void compress_xof_sse2_cxx(
 	v[6] = rot12(v[6]);
 	v[7] = rot12(v[7]);
 	v[4] = rot12(v[4]);
-	v[0] = addv(v[0], m[static_cast<std::size_t>(message_schedule[r][9])]);
-	v[1] = addv(v[1], m[static_cast<std::size_t>(message_schedule[r][11])]);
-	v[2] = addv(v[2], m[static_cast<std::size_t>(message_schedule[r][13])]);
-	v[3] = addv(v[3], m[static_cast<std::size_t>(message_schedule[r][15])]);
+	v[0] = addv(v[0], m[static_cast<std::size_t>(message_schedule[r][9_bi])]);
+	v[1] = addv(v[1], m[static_cast<std::size_t>(message_schedule[r][11_bi])]);
+	v[2] = addv(v[2], m[static_cast<std::size_t>(message_schedule[r][13_bi])]);
+	v[3] = addv(v[3], m[static_cast<std::size_t>(message_schedule[r][15_bi])]);
 	v[0] = addv(v[0], v[5]);
 	v[1] = addv(v[1], v[6]);
 	v[2] = addv(v[2], v[7]);
@@ -560,13 +567,13 @@ static void hash4_sse2(
 			block_len_vec,
 			block_flags_vec,
 		};
-		round_fn(v, msg_vecs, 0);
-		round_fn(v, msg_vecs, 1);
-		round_fn(v, msg_vecs, 2);
-		round_fn(v, msg_vecs, 3);
-		round_fn(v, msg_vecs, 4);
-		round_fn(v, msg_vecs, 5);
-		round_fn(v, msg_vecs, 6);
+		round_fn(v, msg_vecs, 0_bi);
+		round_fn(v, msg_vecs, 1_bi);
+		round_fn(v, msg_vecs, 2_bi);
+		round_fn(v, msg_vecs, 3_bi);
+		round_fn(v, msg_vecs, 4_bi);
+		round_fn(v, msg_vecs, 5_bi);
+		round_fn(v, msg_vecs, 6_bi);
 		h_vecs[0] = xorv(v[0], v[8]);
 		h_vecs[1] = xorv(v[1], v[9]);
 		h_vecs[2] = xorv(v[2], v[10]);

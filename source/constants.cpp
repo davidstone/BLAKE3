@@ -1,6 +1,10 @@
 export module blake3.constants;
 
+import bounded;
+import containers;
 import std_module;
+
+using namespace bounded::literal;
 
 namespace blake3 {
 
@@ -20,7 +24,8 @@ export constexpr std::uint32_t iv[8] = {
 	0x5BE0CD19,
 };
 
-export constexpr std::uint8_t message_schedule[7][16] = {
+using schedule_t = containers::array<std::uint8_t, 7_bi, 16_bi>;
+export constexpr auto message_schedule = schedule_t{{
 	{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
 	{2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8},
 	{3, 4, 10, 12, 13, 2, 7, 14, 6, 5, 9, 0, 11, 15, 8, 1},
@@ -28,6 +33,6 @@ export constexpr std::uint8_t message_schedule[7][16] = {
 	{12, 13, 9, 11, 15, 10, 14, 8, 7, 2, 5, 3, 0, 1, 6, 4},
 	{9, 14, 11, 5, 8, 12, 15, 1, 13, 3, 0, 10, 2, 6, 4, 7},
 	{11, 15, 5, 0, 1, 9, 8, 6, 14, 10, 2, 12, 3, 4, 7, 13},
-};
+}};
 
 } // namespace blake3
