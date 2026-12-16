@@ -7,10 +7,6 @@ import std_module;
 
 namespace blake3 {
 
-inline std::uint32_t rotr32(std::uint32_t w, std::uint32_t c) {
-	return (w >> c) | (w << (32 - c));
-}
-
 inline void g(
 	std::uint32_t * state,
 	std::size_t a,
@@ -21,13 +17,13 @@ inline void g(
 	std::uint32_t y
 ) {
 	state[a] = state[a] + state[b] + x;
-	state[d] = rotr32(state[d] ^ state[a], 16);
+	state[d] = std::rotr(state[d] ^ state[a], 16);
 	state[c] = state[c] + state[d];
-	state[b] = rotr32(state[b] ^ state[c], 12);
+	state[b] = std::rotr(state[b] ^ state[c], 12);
 	state[a] = state[a] + state[b] + y;
-	state[d] = rotr32(state[d] ^ state[a], 8);
+	state[d] = std::rotr(state[d] ^ state[a], 8);
 	state[c] = state[c] + state[d];
-	state[b] = rotr32(state[b] ^ state[c], 7);
+	state[b] = std::rotr(state[b] ^ state[c], 7);
 }
 
 inline void round_fn(std::uint32_t state[16], std::uint32_t const * msg, std::size_t round) {
