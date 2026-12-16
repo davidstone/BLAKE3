@@ -24,6 +24,7 @@ using namespace bounded::literal;
 using namespace containers::string_literals;
 
 using compress_in_place_function = decltype(blake3::compress_in_place_portable);
+using compress_xof_function = decltype(blake3::compress_xof_portable);
 using hash_many_function = decltype(blake3::hash_many_portable);
 
 constexpr auto kib = 1024_bi;
@@ -130,6 +131,23 @@ constexpr auto compress_in_place_kernel(
 		case isa::avx512_cxx: return blake3::compress_in_place_avx512_cxx;
 	}
 }
+
+constexpr auto compress_xof_kernel(
+	isa const kind
+) -> compress_xof_function * {
+	switch (kind) {
+		case isa::portable: return blake3::compress_xof_portable;
+		case isa::sse2_asm: return blake3_compress_xof_sse2_asm;
+		case isa::sse2_cxx: return blake3::compress_xof_sse2_cxx;
+		case isa::sse41_asm: return blake3_compress_xof_sse41_asm;
+		case isa::sse41_cxx: return blake3::compress_xof_sse41_cxx;
+		case isa::avx2_asm: return nullptr;
+		case isa::avx2_cxx: return nullptr;
+		case isa::avx512_asm: return blake3_compress_xof_avx512_asm;
+		case isa::avx512_cxx: return blake3::compress_xof_avx512_cxx;
+	}
+}
+	
 
 constexpr auto hash_many_kernel(
 	isa const kind
@@ -239,6 +257,23 @@ void bench_single_compression(benchmark::State & state, isa const kind) {
 	set_bytes_per_iteration(state, bounded::constant<blake3::block_length>);
 }
 
+void bench_single_compression_xof(benchmark::State & state, isa const kind) {
+	auto const function = compress_xof_kernel(kind);
+	if (skipped(state, kind, function)) {
+		return;
+	}
+	constexpr auto length = static_cast<std::uint8_t>(blake3::block_length);
+	auto const cv = containers::array<std::uint32_t, 8_bi>{1, 1, 1, 1, 1, 1, 1, 1};
+	auto input = random_input(bounded::constant<blake3::block_length>, 0);
+	auto const block = input.get().data();
+	auto out = containers::array<std::uint8_t, bounded::constant<blake3::block_length>>();
+	for (auto _ : state) {
+		function(containers::data(cv), reinterpret_cast<std::uint8_t const *>(block), length, 0, 0, out.data());
+		benchmark::DoNotOptimize(out);
+	}
+	set_bytes_per_iteration(state, bounded::constant<blake3::block_length>);
+}
+	
 auto many_inputs(
 	benchmark::State & state,
 	isa const kind,
@@ -330,7 +365,7 @@ auto register_isa(containers::string_view const name, auto const function) -> vo
 
 auto const registered = [] {
 	REGISTER_ISA(bench_single_compression);
-	REGISTER_ISA(bench_many_chunks);
+	REGISTER_ISA(bench_single_compression_xof);	REGISTER_ISA(bench_many_chunks);
 	REGISTER_ISA(bench_many_parents);
 
 	benchmark::RegisterBenchmark(
