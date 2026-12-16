@@ -2,6 +2,8 @@ export module blake3.util;
 
 import std_module;
 
+namespace blake3 {
+
 export constexpr auto counter_low(std::uint64_t counter) -> std::uint32_t {
 	return static_cast<std::uint32_t>(counter);
 }
@@ -37,3 +39,5 @@ export inline auto store_cv_words(std::uint8_t bytes_out[32], std::uint32_t cv_w
 	store32(&bytes_out[6 * 4], cv_words[6]);
 	store32(&bytes_out[7 * 4], cv_words[7]);
 }
+
+} // namespace blake3
