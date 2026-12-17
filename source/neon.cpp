@@ -11,6 +11,7 @@ export module blake3.neon;
 #if defined(__ARM_NEON)
 
 import blake3.constants;
+import blake3.portable;
 import blake3.util;
 
 import std_module;
@@ -372,14 +373,6 @@ static void hash4_neon(
  * hash_many_neon
  * ----------------------------------------------------------------------------
  */
-
-void compress_in_place_portable(
-	std::uint32_t cv[8],
-	std::uint8_t const block[block_length],
-	std::uint8_t block_len,
-	std::uint64_t counter,
-	std::uint8_t flags
-);
 
 inline void hash_one_neon(
 	std::uint8_t const * input,
