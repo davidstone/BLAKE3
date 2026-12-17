@@ -410,10 +410,11 @@ export void compress_in_place_avx512_cxx(
 	__m128i m[16],
 	bounded::integer<0, 6> const r
 ) {
-	v[0] = add_128(v[0], m[static_cast<std::size_t>(message_schedule[r][0_bi])]);
-	v[1] = add_128(v[1], m[static_cast<std::size_t>(message_schedule[r][2_bi])]);
-	v[2] = add_128(v[2], m[static_cast<std::size_t>(message_schedule[r][4_bi])]);
-	v[3] = add_128(v[3], m[static_cast<std::size_t>(message_schedule[r][6_bi])]);
+	auto const & schedule = message_schedule[r];
+	v[0] = add_128(v[0], m[static_cast<std::size_t>(schedule[0_bi])]);
+	v[1] = add_128(v[1], m[static_cast<std::size_t>(schedule[2_bi])]);
+	v[2] = add_128(v[2], m[static_cast<std::size_t>(schedule[4_bi])]);
+	v[3] = add_128(v[3], m[static_cast<std::size_t>(schedule[6_bi])]);
 	v[0] = add_128(v[0], v[4]);
 	v[1] = add_128(v[1], v[5]);
 	v[2] = add_128(v[2], v[6]);
@@ -438,10 +439,10 @@ export void compress_in_place_avx512_cxx(
 	v[5] = rot12_128(v[5]);
 	v[6] = rot12_128(v[6]);
 	v[7] = rot12_128(v[7]);
-	v[0] = add_128(v[0], m[static_cast<std::size_t>(message_schedule[r][1_bi])]);
-	v[1] = add_128(v[1], m[static_cast<std::size_t>(message_schedule[r][3_bi])]);
-	v[2] = add_128(v[2], m[static_cast<std::size_t>(message_schedule[r][5_bi])]);
-	v[3] = add_128(v[3], m[static_cast<std::size_t>(message_schedule[r][7_bi])]);
+	v[0] = add_128(v[0], m[static_cast<std::size_t>(schedule[1_bi])]);
+	v[1] = add_128(v[1], m[static_cast<std::size_t>(schedule[3_bi])]);
+	v[2] = add_128(v[2], m[static_cast<std::size_t>(schedule[5_bi])]);
+	v[3] = add_128(v[3], m[static_cast<std::size_t>(schedule[7_bi])]);
 	v[0] = add_128(v[0], v[4]);
 	v[1] = add_128(v[1], v[5]);
 	v[2] = add_128(v[2], v[6]);
@@ -467,10 +468,10 @@ export void compress_in_place_avx512_cxx(
 	v[6] = rot7_128(v[6]);
 	v[7] = rot7_128(v[7]);
 
-	v[0] = add_128(v[0], m[static_cast<std::size_t>(message_schedule[r][8_bi])]);
-	v[1] = add_128(v[1], m[static_cast<std::size_t>(message_schedule[r][10_bi])]);
-	v[2] = add_128(v[2], m[static_cast<std::size_t>(message_schedule[r][12_bi])]);
-	v[3] = add_128(v[3], m[static_cast<std::size_t>(message_schedule[r][14_bi])]);
+	v[0] = add_128(v[0], m[static_cast<std::size_t>(schedule[8_bi])]);
+	v[1] = add_128(v[1], m[static_cast<std::size_t>(schedule[10_bi])]);
+	v[2] = add_128(v[2], m[static_cast<std::size_t>(schedule[12_bi])]);
+	v[3] = add_128(v[3], m[static_cast<std::size_t>(schedule[14_bi])]);
 	v[0] = add_128(v[0], v[5]);
 	v[1] = add_128(v[1], v[6]);
 	v[2] = add_128(v[2], v[7]);
@@ -495,10 +496,10 @@ export void compress_in_place_avx512_cxx(
 	v[6] = rot12_128(v[6]);
 	v[7] = rot12_128(v[7]);
 	v[4] = rot12_128(v[4]);
-	v[0] = add_128(v[0], m[static_cast<std::size_t>(message_schedule[r][9_bi])]);
-	v[1] = add_128(v[1], m[static_cast<std::size_t>(message_schedule[r][11_bi])]);
-	v[2] = add_128(v[2], m[static_cast<std::size_t>(message_schedule[r][13_bi])]);
-	v[3] = add_128(v[3], m[static_cast<std::size_t>(message_schedule[r][15_bi])]);
+	v[0] = add_128(v[0], m[static_cast<std::size_t>(schedule[9_bi])]);
+	v[1] = add_128(v[1], m[static_cast<std::size_t>(schedule[11_bi])]);
+	v[2] = add_128(v[2], m[static_cast<std::size_t>(schedule[13_bi])]);
+	v[3] = add_128(v[3], m[static_cast<std::size_t>(schedule[15_bi])]);
 	v[0] = add_128(v[0], v[5]);
 	v[1] = add_128(v[1], v[6]);
 	v[2] = add_128(v[2], v[7]);
@@ -764,10 +765,11 @@ static void xof4_avx512(
 	__m256i m[16],
 	bounded::integer<0, 6> const r
 ) -> void {
-	v[0] = add_256(v[0], m[static_cast<std::size_t>(message_schedule[r][0_bi])]);
-	v[1] = add_256(v[1], m[static_cast<std::size_t>(message_schedule[r][2_bi])]);
-	v[2] = add_256(v[2], m[static_cast<std::size_t>(message_schedule[r][4_bi])]);
-	v[3] = add_256(v[3], m[static_cast<std::size_t>(message_schedule[r][6_bi])]);
+	auto const & schedule = message_schedule[r];
+	v[0] = add_256(v[0], m[static_cast<std::size_t>(schedule[0_bi])]);
+	v[1] = add_256(v[1], m[static_cast<std::size_t>(schedule[2_bi])]);
+	v[2] = add_256(v[2], m[static_cast<std::size_t>(schedule[4_bi])]);
+	v[3] = add_256(v[3], m[static_cast<std::size_t>(schedule[6_bi])]);
 	v[0] = add_256(v[0], v[4]);
 	v[1] = add_256(v[1], v[5]);
 	v[2] = add_256(v[2], v[6]);
@@ -792,10 +794,10 @@ static void xof4_avx512(
 	v[5] = rot12_256(v[5]);
 	v[6] = rot12_256(v[6]);
 	v[7] = rot12_256(v[7]);
-	v[0] = add_256(v[0], m[static_cast<std::size_t>(message_schedule[r][1_bi])]);
-	v[1] = add_256(v[1], m[static_cast<std::size_t>(message_schedule[r][3_bi])]);
-	v[2] = add_256(v[2], m[static_cast<std::size_t>(message_schedule[r][5_bi])]);
-	v[3] = add_256(v[3], m[static_cast<std::size_t>(message_schedule[r][7_bi])]);
+	v[0] = add_256(v[0], m[static_cast<std::size_t>(schedule[1_bi])]);
+	v[1] = add_256(v[1], m[static_cast<std::size_t>(schedule[3_bi])]);
+	v[2] = add_256(v[2], m[static_cast<std::size_t>(schedule[5_bi])]);
+	v[3] = add_256(v[3], m[static_cast<std::size_t>(schedule[7_bi])]);
 	v[0] = add_256(v[0], v[4]);
 	v[1] = add_256(v[1], v[5]);
 	v[2] = add_256(v[2], v[6]);
@@ -821,10 +823,10 @@ static void xof4_avx512(
 	v[6] = rot7_256(v[6]);
 	v[7] = rot7_256(v[7]);
 
-	v[0] = add_256(v[0], m[static_cast<std::size_t>(message_schedule[r][8_bi])]);
-	v[1] = add_256(v[1], m[static_cast<std::size_t>(message_schedule[r][10_bi])]);
-	v[2] = add_256(v[2], m[static_cast<std::size_t>(message_schedule[r][12_bi])]);
-	v[3] = add_256(v[3], m[static_cast<std::size_t>(message_schedule[r][14_bi])]);
+	v[0] = add_256(v[0], m[static_cast<std::size_t>(schedule[8_bi])]);
+	v[1] = add_256(v[1], m[static_cast<std::size_t>(schedule[10_bi])]);
+	v[2] = add_256(v[2], m[static_cast<std::size_t>(schedule[12_bi])]);
+	v[3] = add_256(v[3], m[static_cast<std::size_t>(schedule[14_bi])]);
 	v[0] = add_256(v[0], v[5]);
 	v[1] = add_256(v[1], v[6]);
 	v[2] = add_256(v[2], v[7]);
@@ -849,10 +851,10 @@ static void xof4_avx512(
 	v[6] = rot12_256(v[6]);
 	v[7] = rot12_256(v[7]);
 	v[4] = rot12_256(v[4]);
-	v[0] = add_256(v[0], m[static_cast<std::size_t>(message_schedule[r][9_bi])]);
-	v[1] = add_256(v[1], m[static_cast<std::size_t>(message_schedule[r][11_bi])]);
-	v[2] = add_256(v[2], m[static_cast<std::size_t>(message_schedule[r][13_bi])]);
-	v[3] = add_256(v[3], m[static_cast<std::size_t>(message_schedule[r][15_bi])]);
+	v[0] = add_256(v[0], m[static_cast<std::size_t>(schedule[9_bi])]);
+	v[1] = add_256(v[1], m[static_cast<std::size_t>(schedule[11_bi])]);
+	v[2] = add_256(v[2], m[static_cast<std::size_t>(schedule[13_bi])]);
+	v[3] = add_256(v[3], m[static_cast<std::size_t>(schedule[15_bi])]);
 	v[0] = add_256(v[0], v[5]);
 	v[1] = add_256(v[1], v[6]);
 	v[2] = add_256(v[2], v[7]);
@@ -1114,10 +1116,11 @@ static void xof8_avx512(
 	__m512i m[16],
 	bounded::integer<0, 6> const r
 ) -> void {
-	v[0] = add_512(v[0], m[static_cast<std::size_t>(message_schedule[r][0_bi])]);
-	v[1] = add_512(v[1], m[static_cast<std::size_t>(message_schedule[r][2_bi])]);
-	v[2] = add_512(v[2], m[static_cast<std::size_t>(message_schedule[r][4_bi])]);
-	v[3] = add_512(v[3], m[static_cast<std::size_t>(message_schedule[r][6_bi])]);
+	auto const & schedule = message_schedule[r];
+	v[0] = add_512(v[0], m[static_cast<std::size_t>(schedule[0_bi])]);
+	v[1] = add_512(v[1], m[static_cast<std::size_t>(schedule[2_bi])]);
+	v[2] = add_512(v[2], m[static_cast<std::size_t>(schedule[4_bi])]);
+	v[3] = add_512(v[3], m[static_cast<std::size_t>(schedule[6_bi])]);
 	v[0] = add_512(v[0], v[4]);
 	v[1] = add_512(v[1], v[5]);
 	v[2] = add_512(v[2], v[6]);
@@ -1142,10 +1145,10 @@ static void xof8_avx512(
 	v[5] = rot12_512(v[5]);
 	v[6] = rot12_512(v[6]);
 	v[7] = rot12_512(v[7]);
-	v[0] = add_512(v[0], m[static_cast<std::size_t>(message_schedule[r][1_bi])]);
-	v[1] = add_512(v[1], m[static_cast<std::size_t>(message_schedule[r][3_bi])]);
-	v[2] = add_512(v[2], m[static_cast<std::size_t>(message_schedule[r][5_bi])]);
-	v[3] = add_512(v[3], m[static_cast<std::size_t>(message_schedule[r][7_bi])]);
+	v[0] = add_512(v[0], m[static_cast<std::size_t>(schedule[1_bi])]);
+	v[1] = add_512(v[1], m[static_cast<std::size_t>(schedule[3_bi])]);
+	v[2] = add_512(v[2], m[static_cast<std::size_t>(schedule[5_bi])]);
+	v[3] = add_512(v[3], m[static_cast<std::size_t>(schedule[7_bi])]);
 	v[0] = add_512(v[0], v[4]);
 	v[1] = add_512(v[1], v[5]);
 	v[2] = add_512(v[2], v[6]);
@@ -1171,10 +1174,10 @@ static void xof8_avx512(
 	v[6] = rot7_512(v[6]);
 	v[7] = rot7_512(v[7]);
 
-	v[0] = add_512(v[0], m[static_cast<std::size_t>(message_schedule[r][8_bi])]);
-	v[1] = add_512(v[1], m[static_cast<std::size_t>(message_schedule[r][10_bi])]);
-	v[2] = add_512(v[2], m[static_cast<std::size_t>(message_schedule[r][12_bi])]);
-	v[3] = add_512(v[3], m[static_cast<std::size_t>(message_schedule[r][14_bi])]);
+	v[0] = add_512(v[0], m[static_cast<std::size_t>(schedule[8_bi])]);
+	v[1] = add_512(v[1], m[static_cast<std::size_t>(schedule[10_bi])]);
+	v[2] = add_512(v[2], m[static_cast<std::size_t>(schedule[12_bi])]);
+	v[3] = add_512(v[3], m[static_cast<std::size_t>(schedule[14_bi])]);
 	v[0] = add_512(v[0], v[5]);
 	v[1] = add_512(v[1], v[6]);
 	v[2] = add_512(v[2], v[7]);
@@ -1199,10 +1202,10 @@ static void xof8_avx512(
 	v[6] = rot12_512(v[6]);
 	v[7] = rot12_512(v[7]);
 	v[4] = rot12_512(v[4]);
-	v[0] = add_512(v[0], m[static_cast<std::size_t>(message_schedule[r][9_bi])]);
-	v[1] = add_512(v[1], m[static_cast<std::size_t>(message_schedule[r][11_bi])]);
-	v[2] = add_512(v[2], m[static_cast<std::size_t>(message_schedule[r][13_bi])]);
-	v[3] = add_512(v[3], m[static_cast<std::size_t>(message_schedule[r][15_bi])]);
+	v[0] = add_512(v[0], m[static_cast<std::size_t>(schedule[9_bi])]);
+	v[1] = add_512(v[1], m[static_cast<std::size_t>(schedule[11_bi])]);
+	v[2] = add_512(v[2], m[static_cast<std::size_t>(schedule[13_bi])]);
+	v[3] = add_512(v[3], m[static_cast<std::size_t>(schedule[15_bi])]);
 	v[0] = add_512(v[0], v[5]);
 	v[1] = add_512(v[1], v[6]);
 	v[2] = add_512(v[2], v[7]);

@@ -323,10 +323,11 @@ auto round_fn(
 	__m128i m[16],
 	bounded::integer<0, 6> const r
 ) -> void {
-	v[0] = addv(v[0], m[static_cast<std::size_t>(message_schedule[r][0_bi])]);
-	v[1] = addv(v[1], m[static_cast<std::size_t>(message_schedule[r][2_bi])]);
-	v[2] = addv(v[2], m[static_cast<std::size_t>(message_schedule[r][4_bi])]);
-	v[3] = addv(v[3], m[static_cast<std::size_t>(message_schedule[r][6_bi])]);
+	auto const & schedule = message_schedule[r];
+	v[0] = addv(v[0], m[static_cast<std::size_t>(schedule[0_bi])]);
+	v[1] = addv(v[1], m[static_cast<std::size_t>(schedule[2_bi])]);
+	v[2] = addv(v[2], m[static_cast<std::size_t>(schedule[4_bi])]);
+	v[3] = addv(v[3], m[static_cast<std::size_t>(schedule[6_bi])]);
 	v[0] = addv(v[0], v[4]);
 	v[1] = addv(v[1], v[5]);
 	v[2] = addv(v[2], v[6]);
@@ -351,10 +352,10 @@ auto round_fn(
 	v[5] = rot12(v[5]);
 	v[6] = rot12(v[6]);
 	v[7] = rot12(v[7]);
-	v[0] = addv(v[0], m[static_cast<std::size_t>(message_schedule[r][1_bi])]);
-	v[1] = addv(v[1], m[static_cast<std::size_t>(message_schedule[r][3_bi])]);
-	v[2] = addv(v[2], m[static_cast<std::size_t>(message_schedule[r][5_bi])]);
-	v[3] = addv(v[3], m[static_cast<std::size_t>(message_schedule[r][7_bi])]);
+	v[0] = addv(v[0], m[static_cast<std::size_t>(schedule[1_bi])]);
+	v[1] = addv(v[1], m[static_cast<std::size_t>(schedule[3_bi])]);
+	v[2] = addv(v[2], m[static_cast<std::size_t>(schedule[5_bi])]);
+	v[3] = addv(v[3], m[static_cast<std::size_t>(schedule[7_bi])]);
 	v[0] = addv(v[0], v[4]);
 	v[1] = addv(v[1], v[5]);
 	v[2] = addv(v[2], v[6]);
@@ -380,10 +381,10 @@ auto round_fn(
 	v[6] = rot7(v[6]);
 	v[7] = rot7(v[7]);
 
-	v[0] = addv(v[0], m[static_cast<std::size_t>(message_schedule[r][8_bi])]);
-	v[1] = addv(v[1], m[static_cast<std::size_t>(message_schedule[r][10_bi])]);
-	v[2] = addv(v[2], m[static_cast<std::size_t>(message_schedule[r][12_bi])]);
-	v[3] = addv(v[3], m[static_cast<std::size_t>(message_schedule[r][14_bi])]);
+	v[0] = addv(v[0], m[static_cast<std::size_t>(schedule[8_bi])]);
+	v[1] = addv(v[1], m[static_cast<std::size_t>(schedule[10_bi])]);
+	v[2] = addv(v[2], m[static_cast<std::size_t>(schedule[12_bi])]);
+	v[3] = addv(v[3], m[static_cast<std::size_t>(schedule[14_bi])]);
 	v[0] = addv(v[0], v[5]);
 	v[1] = addv(v[1], v[6]);
 	v[2] = addv(v[2], v[7]);
@@ -408,10 +409,10 @@ auto round_fn(
 	v[6] = rot12(v[6]);
 	v[7] = rot12(v[7]);
 	v[4] = rot12(v[4]);
-	v[0] = addv(v[0], m[static_cast<std::size_t>(message_schedule[r][9_bi])]);
-	v[1] = addv(v[1], m[static_cast<std::size_t>(message_schedule[r][11_bi])]);
-	v[2] = addv(v[2], m[static_cast<std::size_t>(message_schedule[r][13_bi])]);
-	v[3] = addv(v[3], m[static_cast<std::size_t>(message_schedule[r][15_bi])]);
+	v[0] = addv(v[0], m[static_cast<std::size_t>(schedule[9_bi])]);
+	v[1] = addv(v[1], m[static_cast<std::size_t>(schedule[11_bi])]);
+	v[2] = addv(v[2], m[static_cast<std::size_t>(schedule[13_bi])]);
+	v[3] = addv(v[3], m[static_cast<std::size_t>(schedule[15_bi])]);
 	v[0] = addv(v[0], v[5]);
 	v[1] = addv(v[1], v[6]);
 	v[2] = addv(v[2], v[7]);
