@@ -116,23 +116,12 @@ export auto compress_xof_portable(
 	std::uint8_t out[64]
 ) -> void {
 	auto const state = compress_pre(cv, block, block_len, counter, flags);
-
-	store32(&out[0 * 4], state[0_bi] ^ state[8_bi]);
-	store32(&out[1 * 4], state[1_bi] ^ state[9_bi]);
-	store32(&out[2 * 4], state[2_bi] ^ state[10_bi]);
-	store32(&out[3 * 4], state[3_bi] ^ state[11_bi]);
-	store32(&out[4 * 4], state[4_bi] ^ state[12_bi]);
-	store32(&out[5 * 4], state[5_bi] ^ state[13_bi]);
-	store32(&out[6 * 4], state[6_bi] ^ state[14_bi]);
-	store32(&out[7 * 4], state[7_bi] ^ state[15_bi]);
-	store32(&out[8 * 4], state[8_bi] ^ cv[0_bi]);
-	store32(&out[9 * 4], state[9_bi] ^ cv[1_bi]);
-	store32(&out[10 * 4], state[10_bi] ^ cv[2_bi]);
-	store32(&out[11 * 4], state[11_bi] ^ cv[3_bi]);
-	store32(&out[12 * 4], state[12_bi] ^ cv[4_bi]);
-	store32(&out[13 * 4], state[13_bi] ^ cv[5_bi]);
-	store32(&out[14 * 4], state[14_bi] ^ cv[6_bi]);
-	store32(&out[15 * 4], state[15_bi] ^ cv[7_bi]);
+	for (auto const n : containers::integer_range(8_bi)) {
+		store32(out + n * 4_bi, state[n] ^ state[n + 8_bi]);
+	}
+	for (auto const n : containers::integer_range(8_bi, 16_bi)) {
+		store32(out + n * 4_bi, state[n] ^ cv[n - 8_bi]);
+	}
 }
 
 inline void hash_one_portable(
