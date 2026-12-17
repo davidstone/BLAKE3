@@ -13,6 +13,7 @@ import blake3.util;
 
 import bounded;
 import containers;
+import numeric_traits;
 import std_module;
 
 using namespace bounded::literal;
@@ -168,20 +169,28 @@ inline output_t parent_output(
 	return output_t(key, block, block_length, 0, flags | PARENT);
 }
 
+template<typename T>
+using power_2_t = bounded::integer<
+	1,
+	bounded::normalize<std::bit_floor(std::size_t(numeric_traits::max_value<T>))>
+>;
 // Largest power of two less than or equal to x. As a special case, returns 1
 // when x is 0.
-inline std::uint64_t round_down_to_power_of_2(std::uint64_t x) {
-	return std::bit_floor(x | 1);
+template<typename T>
+inline auto round_down_to_power_of_2(T const x) -> power_2_t<T> {
+	return bounded::assume_in_range<power_2_t<T>>(std::bit_floor(x == 0_bi ? 1 : std::size_t(x)));
 }
+
+using wide_input_len_t = bounded::integer<1, bounded::normalize<containers::maximum_array_size<std::uint8_t>>>;
 
 // Given some input larger than one chunk, return the number of bytes that
 // should go in the left subtree. This is the largest power-of-2 number of
 // chunks that leaves at least 1 byte for the right subtree.
-inline std::size_t left_subtree_len(std::size_t input_len) {
+inline auto left_subtree_len(wide_input_len_t const input_len) {
 	// Subtract 1 to reserve at least one byte for the right side. input_len
 	// should always be greater than chunk_length.
-	std::size_t full_chunks = (input_len - 1) / chunk_length;
-	return round_down_to_power_of_2(full_chunks) * chunk_length;
+	auto const full_chunks = (input_len - 1_bi) / bounded::constant<chunk_length>;
+	return round_down_to_power_of_2(full_chunks) * bounded::constant<chunk_length>;
 }
 
 struct chunk_state {
@@ -290,19 +299,16 @@ struct chunk_state {
 // those cases use a different codepath.
 inline std::size_t compress_chunks_parallel(
 	std::uint8_t const * input,
-	std::size_t input_len,
+	bounded::integer<1, max_simd_degree * chunk_length> const input_len,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
 	std::uint8_t * out
 ) {
-	assert(0 < input_len);
-	assert(input_len <= max_simd_degree * chunk_length);
-
 	std::uint8_t const * chunks_array[max_simd_degree];
 	std::size_t input_position = 0;
 	std::size_t chunks_array_len = 0;
-	while (input_len - input_position >= chunk_length) {
+	while (std::size_t(input_len) - input_position >= chunk_length) {
 		chunks_array[chunks_array_len] = &input[input_position];
 		input_position += chunk_length;
 		chunks_array_len += 1;
@@ -327,7 +333,7 @@ inline std::size_t compress_chunks_parallel(
 		std::uint64_t counter = chunk_counter + static_cast<std::uint64_t>(chunks_array_len);
 		auto chunk = chunk_state(key, flags);
 		chunk.chunk_counter = counter;
-		chunk.update(&input[input_position], input_len - input_position);
+		chunk.update(&input[input_position], std::size_t(input_len) - input_position);
 		output_t output = chunk.output();
 		output.chaining_value(&out[chunks_array_len * output_length]);
 		return chunks_array_len + 1;
@@ -343,17 +349,14 @@ inline std::size_t compress_chunks_parallel(
 // never empty; those cases use a different codepath.
 inline std::size_t compress_parents_parallel(
 	std::uint8_t const * child_chaining_values,
-	std::size_t num_chaining_values,
+	bounded::integer<2, 2 * max_simd_degree_or_2> const num_chaining_values,
 	cv_t const & key,
 	std::uint8_t flags,
 	std::uint8_t * out
 ) {
-	assert(2 <= num_chaining_values);
-	assert(num_chaining_values <= 2 * max_simd_degree_or_2);
-
 	std::uint8_t const * parents_array[max_simd_degree_or_2];
 	std::size_t parents_array_len = 0;
-	while (num_chaining_values - (2 * parents_array_len) >= 2) {
+	while (std::size_t(num_chaining_values) - (2 * parents_array_len) >= 2) {
 		parents_array[parents_array_len] =
 			&child_chaining_values[2 * parents_array_len * output_length];
 		parents_array_len += 1;
@@ -404,7 +407,7 @@ inline std::size_t compress_parents_parallel(
 // multi-threading parallelism for that update().
 std::size_t compress_subtree_wide(
 	std::uint8_t const * input,
-	std::size_t input_len,
+	wide_input_len_t const input_len,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
@@ -416,18 +419,25 @@ std::size_t compress_subtree_wide(
 	// this gives us the option of multi-threading even the 2-chunk case, which
 	// can help performance on smaller platforms.
 	if (input_len <= simd_degree() * chunk_length) {
-		return compress_chunks_parallel(input, input_len, key, chunk_counter, flags, out);
+		return compress_chunks_parallel(
+			input,
+			bounded::decrease_max<max_simd_degree * chunk_length>(input_len),
+			key,
+			chunk_counter,
+			flags,
+			out
+		);
 	}
 
 	// With more than simd_degree chunks, we need to recurse. Start by dividing
 	// the input into left and right subtrees. (Note that this is only optimal
 	// as long as the SIMD degree is a power of 2. If we ever get a SIMD degree
 	// of 3 or something, we'll need a more complicated strategy.)
-	std::size_t left_input_len = left_subtree_len(input_len);
-	std::size_t right_input_len = input_len - left_input_len;
-	std::uint8_t const * right_input = &input[left_input_len];
+	auto const left_input_len = left_subtree_len(input_len);
+	auto const right_input_len = bounded::increase_min<1>(input_len - left_input_len);
+	std::uint8_t const * right_input = &input[std::size_t(left_input_len)];
 	std::uint64_t right_chunk_counter =
-		chunk_counter + static_cast<std::uint64_t>(left_input_len / chunk_length);
+		chunk_counter + static_cast<std::uint64_t>(left_input_len / bounded::constant<chunk_length>);
 
 	// Make space for the child outputs. Here we use max_simd_degree_or_2 to
 	// account for the special case of returning 2 outputs when the SIMD degree
@@ -480,7 +490,11 @@ std::size_t compress_subtree_wide(
 	}
 
 	// Otherwise, do one layer of parent node compression.
-	std::size_t num_chaining_values = left_n + right_n;
+	auto const num_chaining_values = bounded::assume_in_range(
+		left_n + right_n,
+		2_bi,
+		bounded::constant<max_simd_degree_or_2> * 2_bi
+	);
 	return compress_parents_parallel(cv_array, num_chaining_values, key, flags, out);
 }
 
@@ -496,19 +510,18 @@ std::size_t compress_subtree_wide(
 // chunk or less. That's a different codepath.
 inline void compress_subtree_to_parent_node(
 	std::uint8_t const * input,
-	std::size_t input_len,
+	bounded::integer<chunk_length + 1, bounded::normalize<containers::maximum_array_size<std::uint8_t>>> const input_len,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
 	std::uint8_t out[2 * output_length],
 	bool use_tbb
 ) {
-	assert(input_len > chunk_length);
-
 	std::uint8_t cv_array[max_simd_degree_or_2 * output_length];
-	std::size_t num_cvs =
-		compress_subtree_wide(input, input_len, key, chunk_counter, flags, cv_array, use_tbb);
-	assert(num_cvs <= max_simd_degree_or_2);
+	using num_cvs_t = bounded::integer<0, max_simd_degree_or_2>;
+	auto num_cvs = bounded::assume_in_range<num_cvs_t>(
+		compress_subtree_wide(input, input_len, key, chunk_counter, flags, cv_array, use_tbb)
+	);
 	// The following loop never executes when max_simd_degree_or_2 is 2, because
 	// as we just asserted, num_cvs will always be <=2 in that case. But GCC
 	// (particularly GCC 8.5) can't tell that it never executes, and if NDEBUG is
@@ -522,8 +535,10 @@ inline void compress_subtree_to_parent_node(
 		// them into 2 by forming parent nodes repeatedly.
 		std::uint8_t out_array[max_simd_degree_or_2 * output_length / 2];
 		while (num_cvs > 2) {
-			num_cvs = compress_parents_parallel(cv_array, num_cvs, key, flags, out_array);
-			std::memcpy(cv_array, out_array, num_cvs * output_length);
+			num_cvs = bounded::assume_in_range<num_cvs_t>(
+				compress_parents_parallel(cv_array, bounded::increase_min<2>(num_cvs), key, flags, out_array)
+			);
+			std::memcpy(cv_array, out_array, std::size_t(num_cvs) * output_length);
 		}
 	}
 	std::memcpy(out, cv_array, 2 * output_length);
@@ -745,7 +760,7 @@ private:
 		// Because we might need to break up the input to form powers of 2, or to
 		// evenly divide what we already have, this part runs in a loop.
 		while (input_len > chunk_length) {
-			std::size_t subtree_len = round_down_to_power_of_2(input_len);
+			auto subtree_len = std::size_t(round_down_to_power_of_2(input_len));
 			std::uint64_t count_so_far = self.chunk.chunk_counter * chunk_length;
 			// Shrink the subtree_len until it evenly divides the count so far. We know
 			// that subtree_len itself is a power of 2, so we can use a bitmasking
@@ -782,7 +797,11 @@ private:
 				std::uint8_t cv_pair[2 * output_length];
 				compress_subtree_to_parent_node(
 					input_bytes,
-					subtree_len,
+					bounded::assume_in_range(
+						subtree_len,
+						bounded::constant<chunk_length> + 1_bi,
+						bounded::constant<containers::maximum_array_size<std::uint8_t>>
+					),
 					self.key,
 					self.chunk.chunk_counter,
 					self.chunk.flags,
