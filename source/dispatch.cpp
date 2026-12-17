@@ -18,20 +18,20 @@ import std_module;
 namespace blake3 {
 
 #if defined(BLAKE3_USE_ASM)
-constexpr auto hash_many_avx512 = blake3_hash_many_avx512_asm;
-constexpr auto hash_many_avx2 = blake3_hash_many_avx2_asm;
-constexpr auto hash_many_sse41 = blake3_hash_many_sse41_asm;
-constexpr auto hash_many_sse2 = blake3_hash_many_sse2_asm;
+constexpr auto hash_many_avx512 = hash_many_avx512_asm;
+constexpr auto hash_many_avx2 = hash_many_avx2_asm;
+constexpr auto hash_many_sse41 = hash_many_sse41_asm;
+constexpr auto hash_many_sse2 = hash_many_sse2_asm;
 
-constexpr auto compress_in_place_avx512 = blake3_compress_in_place_avx512_asm;
-constexpr auto compress_in_place_sse41 = blake3_compress_in_place_sse41_asm;
-constexpr auto compress_in_place_sse2 = blake3_compress_in_place_sse2_asm;
+constexpr auto compress_in_place_avx512 = compress_in_place_avx512_asm;
+constexpr auto compress_in_place_sse41 = compress_in_place_sse41_asm;
+constexpr auto compress_in_place_sse2 = compress_in_place_sse2_asm;
 
-constexpr auto compress_xof_avx512 = blake3_compress_xof_avx512_asm;
-constexpr auto compress_xof_sse41 = blake3_compress_xof_sse41_asm;
-constexpr auto compress_xof_sse2 = blake3_compress_xof_sse2_asm;
+constexpr auto compress_xof_avx512 = compress_xof_avx512_asm;
+constexpr auto compress_xof_sse41 = compress_xof_sse41_asm;
+constexpr auto compress_xof_sse2 = compress_xof_sse2_asm;
 
-constexpr auto xof_many_avx512 = blake3_xof_many_avx512_asm;
+constexpr auto xof_many_avx512 = xof_many_avx512_asm;
 
 #elif defined(BLAKE3_IS_X86)
 constexpr auto hash_many_avx512 = hash_many_avx512_cxx;
