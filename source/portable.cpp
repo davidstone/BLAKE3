@@ -22,14 +22,14 @@ inline void g(
 	std::uint32_t const x,
 	std::uint32_t const y
 ) {
-	state[a] = state[a] + state[b] + x;
-	state[d] = std::rotr(state[d] ^ state[a], 16);
-	state[c] = state[c] + state[d];
-	state[b] = std::rotr(state[b] ^ state[c], 12);
-	state[a] = state[a] + state[b] + y;
-	state[d] = std::rotr(state[d] ^ state[a], 8);
-	state[c] = state[c] + state[d];
-	state[b] = std::rotr(state[b] ^ state[c], 7);
+	auto impl = [&](std::uint32_t const a_offset, int const d_shift, int const b_shift) {
+		state[a] = state[a] + state[b] + a_offset;
+		state[d] = std::rotr(state[d] ^ state[a], d_shift);
+		state[c] = state[c] + state[d];
+		state[b] = std::rotr(state[b] ^ state[c], b_shift);
+	};
+	impl(x, 16, 12);
+	impl(y, 8, 7);
 }
 
 inline auto round_fn(
