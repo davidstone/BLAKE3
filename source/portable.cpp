@@ -102,14 +102,9 @@ export auto compress_in_place_portable(
 	std::uint8_t flags
 ) -> void {
 	auto const state = compress_pre(cv, block, block_len, counter, flags);
-	cv[0_bi] = state[0_bi] ^ state[8_bi];
-	cv[1_bi] = state[1_bi] ^ state[9_bi];
-	cv[2_bi] = state[2_bi] ^ state[10_bi];
-	cv[3_bi] = state[3_bi] ^ state[11_bi];
-	cv[4_bi] = state[4_bi] ^ state[12_bi];
-	cv[5_bi] = state[5_bi] ^ state[13_bi];
-	cv[6_bi] = state[6_bi] ^ state[14_bi];
-	cv[7_bi] = state[7_bi] ^ state[15_bi];
+	for (auto const n : containers::integer_range(8_bi)) {
+		cv[n] = state[n] ^ state[n + 8_bi];
+	}
 }
 
 export auto compress_xof_portable(
