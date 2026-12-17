@@ -32,11 +32,9 @@ inline void g(
 	state[b] = std::rotr(state[b] ^ state[c], 7);
 }
 
-using block_words_t = containers::array<std::uint32_t, 16_bi>;
-
 inline auto round_fn(
 	state_t & state,
-	block_words_t const & msg,
+	containers::array<std::uint32_t, 16_bi> const & msg,
 	bounded::integer<0, 6> const round
 ) -> void {
 	// Select the message schedule based on the round.
@@ -62,24 +60,10 @@ inline auto compress_pre(
 	std::uint64_t counter,
 	std::uint8_t flags
 ) -> state_t {
-	auto const block_words = block_words_t{
-		load32(block + 4 * 0),
-		load32(block + 4 * 1),
-		load32(block + 4 * 2),
-		load32(block + 4 * 3),
-		load32(block + 4 * 4),
-		load32(block + 4 * 5),
-		load32(block + 4 * 6),
-		load32(block + 4 * 7),
-		load32(block + 4 * 8),
-		load32(block + 4 * 9),
-		load32(block + 4 * 10),
-		load32(block + 4 * 11),
-		load32(block + 4 * 12),
-		load32(block + 4 * 13),
-		load32(block + 4 * 14),
-		load32(block + 4 * 15),
-	};
+	auto const block_words = containers::to_array(containers::indexed_generate_n(
+		16_bi,
+		[&](bounded::integer<0, 15> const index) { return load32(block + 4_bi * index); }
+	));
 
 	auto state = state_t{
 		cv[0_bi],
