@@ -11,14 +11,16 @@ using namespace bounded::literal;
 
 namespace blake3 {
 
+using state_t = containers::array<std::uint32_t, 16_bi>;
+
 inline void g(
-	std::uint32_t * state,
-	std::size_t a,
-	std::size_t b,
-	std::size_t c,
-	std::size_t d,
-	std::uint32_t x,
-	std::uint32_t y
+	state_t & state,
+	containers::index_type<state_t> const a,
+	containers::index_type<state_t> const b,
+	containers::index_type<state_t> const c,
+	containers::index_type<state_t> const d,
+	std::uint32_t const x,
+	std::uint32_t const y
 ) {
 	state[a] = state[a] + state[b] + x;
 	state[d] = std::rotr(state[d] ^ state[a], 16);
@@ -33,7 +35,7 @@ inline void g(
 using block_words_t = containers::array<std::uint32_t, 16_bi>;
 
 inline auto round_fn(
-	std::uint32_t state[16],
+	state_t & state,
 	block_words_t const & msg,
 	bounded::integer<0, 6> const round
 ) -> void {
@@ -41,26 +43,25 @@ inline auto round_fn(
 	auto const & schedule = message_schedule[round];
 
 	// Mix the columns.
-	g(state, 0, 4, 8, 12, msg[schedule[0_bi]], msg[schedule[1_bi]]);
-	g(state, 1, 5, 9, 13, msg[schedule[2_bi]], msg[schedule[3_bi]]);
-	g(state, 2, 6, 10, 14, msg[schedule[4_bi]], msg[schedule[5_bi]]);
-	g(state, 3, 7, 11, 15, msg[schedule[6_bi]], msg[schedule[7_bi]]);
+	g(state, 0_bi, 4_bi, 8_bi, 12_bi, msg[schedule[0_bi]], msg[schedule[1_bi]]);
+	g(state, 1_bi, 5_bi, 9_bi, 13_bi, msg[schedule[2_bi]], msg[schedule[3_bi]]);
+	g(state, 2_bi, 6_bi, 10_bi, 14_bi, msg[schedule[4_bi]], msg[schedule[5_bi]]);
+	g(state, 3_bi, 7_bi, 11_bi, 15_bi, msg[schedule[6_bi]], msg[schedule[7_bi]]);
 
 	// Mix the rows.
-	g(state, 0, 5, 10, 15, msg[schedule[8_bi]], msg[schedule[9_bi]]);
-	g(state, 1, 6, 11, 12, msg[schedule[10_bi]], msg[schedule[11_bi]]);
-	g(state, 2, 7, 8, 13, msg[schedule[12_bi]], msg[schedule[13_bi]]);
-	g(state, 3, 4, 9, 14, msg[schedule[14_bi]], msg[schedule[15_bi]]);
+	g(state, 0_bi, 5_bi, 10_bi, 15_bi, msg[schedule[8_bi]], msg[schedule[9_bi]]);
+	g(state, 1_bi, 6_bi, 11_bi, 12_bi, msg[schedule[10_bi]], msg[schedule[11_bi]]);
+	g(state, 2_bi, 7_bi, 8_bi, 13_bi, msg[schedule[12_bi]], msg[schedule[13_bi]]);
+	g(state, 3_bi, 4_bi, 9_bi, 14_bi, msg[schedule[14_bi]], msg[schedule[15_bi]]);
 }
 
-inline void compress_pre(
-	std::uint32_t state[16],
+inline auto compress_pre(
 	cv_t const & cv,
 	std::uint8_t const block[block_length],
 	std::uint8_t block_len,
 	std::uint64_t counter,
 	std::uint8_t flags
-) {
+) -> state_t {
 	auto const block_words = block_words_t{
 		load32(block + 4 * 0),
 		load32(block + 4 * 1),
@@ -80,22 +81,24 @@ inline void compress_pre(
 		load32(block + 4 * 15),
 	};
 
-	state[0] = cv[0_bi];
-	state[1] = cv[1_bi];
-	state[2] = cv[2_bi];
-	state[3] = cv[3_bi];
-	state[4] = cv[4_bi];
-	state[5] = cv[5_bi];
-	state[6] = cv[6_bi];
-	state[7] = cv[7_bi];
-	state[8] = iv[0_bi];
-	state[9] = iv[1_bi];
-	state[10] = iv[2_bi];
-	state[11] = iv[3_bi];
-	state[12] = counter_low(counter);
-	state[13] = counter_high(counter);
-	state[14] = static_cast<std::uint32_t>(block_len);
-	state[15] = static_cast<std::uint32_t>(flags);
+	auto state = state_t{
+		cv[0_bi],
+		cv[1_bi],
+		cv[2_bi],
+		cv[3_bi],
+		cv[4_bi],
+		cv[5_bi],
+		cv[6_bi],
+		cv[7_bi],
+		iv[0_bi],
+		iv[1_bi],
+		iv[2_bi],
+		iv[3_bi],
+		counter_low(counter),
+		counter_high(counter),
+		static_cast<std::uint32_t>(block_len),
+		static_cast<std::uint32_t>(flags),
+	};
 
 	round_fn(state, block_words, 0_bi);
 	round_fn(state, block_words, 1_bi);
@@ -104,6 +107,7 @@ inline void compress_pre(
 	round_fn(state, block_words, 4_bi);
 	round_fn(state, block_words, 5_bi);
 	round_fn(state, block_words, 6_bi);
+	return state;
 }
 
 export auto compress_in_place_portable(
@@ -113,16 +117,15 @@ export auto compress_in_place_portable(
 	std::uint64_t counter,
 	std::uint8_t flags
 ) -> void {
-	std::uint32_t state[16];
-	compress_pre(state, cv, block, block_len, counter, flags);
-	cv[0_bi] = state[0] ^ state[8];
-	cv[1_bi] = state[1] ^ state[9];
-	cv[2_bi] = state[2] ^ state[10];
-	cv[3_bi] = state[3] ^ state[11];
-	cv[4_bi] = state[4] ^ state[12];
-	cv[5_bi] = state[5] ^ state[13];
-	cv[6_bi] = state[6] ^ state[14];
-	cv[7_bi] = state[7] ^ state[15];
+	auto const state = compress_pre(cv, block, block_len, counter, flags);
+	cv[0_bi] = state[0_bi] ^ state[8_bi];
+	cv[1_bi] = state[1_bi] ^ state[9_bi];
+	cv[2_bi] = state[2_bi] ^ state[10_bi];
+	cv[3_bi] = state[3_bi] ^ state[11_bi];
+	cv[4_bi] = state[4_bi] ^ state[12_bi];
+	cv[5_bi] = state[5_bi] ^ state[13_bi];
+	cv[6_bi] = state[6_bi] ^ state[14_bi];
+	cv[7_bi] = state[7_bi] ^ state[15_bi];
 }
 
 export auto compress_xof_portable(
@@ -133,25 +136,24 @@ export auto compress_xof_portable(
 	std::uint8_t flags,
 	std::uint8_t out[64]
 ) -> void {
-	std::uint32_t state[16];
-	compress_pre(state, cv, block, block_len, counter, flags);
+	auto const state = compress_pre(cv, block, block_len, counter, flags);
 
-	store32(&out[0 * 4], state[0] ^ state[8]);
-	store32(&out[1 * 4], state[1] ^ state[9]);
-	store32(&out[2 * 4], state[2] ^ state[10]);
-	store32(&out[3 * 4], state[3] ^ state[11]);
-	store32(&out[4 * 4], state[4] ^ state[12]);
-	store32(&out[5 * 4], state[5] ^ state[13]);
-	store32(&out[6 * 4], state[6] ^ state[14]);
-	store32(&out[7 * 4], state[7] ^ state[15]);
-	store32(&out[8 * 4], state[8] ^ cv[0_bi]);
-	store32(&out[9 * 4], state[9] ^ cv[1_bi]);
-	store32(&out[10 * 4], state[10] ^ cv[2_bi]);
-	store32(&out[11 * 4], state[11] ^ cv[3_bi]);
-	store32(&out[12 * 4], state[12] ^ cv[4_bi]);
-	store32(&out[13 * 4], state[13] ^ cv[5_bi]);
-	store32(&out[14 * 4], state[14] ^ cv[6_bi]);
-	store32(&out[15 * 4], state[15] ^ cv[7_bi]);
+	store32(&out[0 * 4], state[0_bi] ^ state[8_bi]);
+	store32(&out[1 * 4], state[1_bi] ^ state[9_bi]);
+	store32(&out[2 * 4], state[2_bi] ^ state[10_bi]);
+	store32(&out[3 * 4], state[3_bi] ^ state[11_bi]);
+	store32(&out[4 * 4], state[4_bi] ^ state[12_bi]);
+	store32(&out[5 * 4], state[5_bi] ^ state[13_bi]);
+	store32(&out[6 * 4], state[6_bi] ^ state[14_bi]);
+	store32(&out[7 * 4], state[7_bi] ^ state[15_bi]);
+	store32(&out[8 * 4], state[8_bi] ^ cv[0_bi]);
+	store32(&out[9 * 4], state[9_bi] ^ cv[1_bi]);
+	store32(&out[10 * 4], state[10_bi] ^ cv[2_bi]);
+	store32(&out[11 * 4], state[11_bi] ^ cv[3_bi]);
+	store32(&out[12 * 4], state[12_bi] ^ cv[4_bi]);
+	store32(&out[13 * 4], state[13_bi] ^ cv[5_bi]);
+	store32(&out[14 * 4], state[14_bi] ^ cv[6_bi]);
+	store32(&out[15 * 4], state[15_bi] ^ cv[7_bi]);
 }
 
 inline void hash_one_portable(
