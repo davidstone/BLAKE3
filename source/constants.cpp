@@ -30,15 +30,15 @@ export constexpr auto iv = containers::array{
 	0x5BE0CD19U,
 };
 
-using schedule_t = containers::array<std::uint8_t, 7_bi, 16_bi>;
+using schedule_t = containers::array<bounded::integer<0, 15>, 7_bi, 16_bi>;
 export constexpr auto message_schedule = schedule_t{{
-	{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
-	{2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8},
-	{3, 4, 10, 12, 13, 2, 7, 14, 6, 5, 9, 0, 11, 15, 8, 1},
-	{10, 7, 12, 9, 14, 3, 13, 15, 4, 0, 11, 2, 5, 8, 1, 6},
-	{12, 13, 9, 11, 15, 10, 14, 8, 7, 2, 5, 3, 0, 1, 6, 4},
-	{9, 14, 11, 5, 8, 12, 15, 1, 13, 3, 0, 10, 2, 6, 4, 7},
-	{11, 15, 5, 0, 1, 9, 8, 6, 14, 10, 2, 12, 3, 4, 7, 13},
+	{0_bi, 1_bi, 2_bi, 3_bi, 4_bi, 5_bi, 6_bi, 7_bi, 8_bi, 9_bi, 10_bi, 11_bi, 12_bi, 13_bi, 14_bi, 15_bi},
+	{2_bi, 6_bi, 3_bi, 10_bi, 7_bi, 0_bi, 4_bi, 13_bi, 1_bi, 11_bi, 12_bi, 5_bi, 9_bi, 14_bi, 15_bi, 8_bi},
+	{3_bi, 4_bi, 10_bi, 12_bi, 13_bi, 2_bi, 7_bi, 14_bi, 6_bi, 5_bi, 9_bi, 0_bi, 11_bi, 15_bi, 8_bi, 1_bi},
+	{10_bi, 7_bi, 12_bi, 9_bi, 14_bi, 3_bi, 13_bi, 15_bi, 4_bi, 0_bi, 11_bi, 2_bi, 5_bi, 8_bi, 1_bi, 6_bi},
+	{12_bi, 13_bi, 9_bi, 11_bi, 15_bi, 10_bi, 14_bi, 8_bi, 7_bi, 2_bi, 5_bi, 3_bi, 0_bi, 1_bi, 6_bi, 4_bi},
+	{9_bi, 14_bi, 11_bi, 5_bi, 8_bi, 12_bi, 15_bi, 1_bi, 13_bi, 3_bi, 0_bi, 10_bi, 2_bi, 6_bi, 4_bi, 7_bi},
+	{11_bi, 15_bi, 5_bi, 0_bi, 1_bi, 9_bi, 8_bi, 6_bi, 14_bi, 10_bi, 2_bi, 12_bi, 3_bi, 4_bi, 7_bi, 13_bi},
 }};
 
 } // namespace blake3

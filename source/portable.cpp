@@ -30,9 +30,11 @@ inline void g(
 	state[b] = std::rotr(state[b] ^ state[c], 7);
 }
 
+using block_words_t = containers::array<std::uint32_t, 16_bi>;
+
 inline auto round_fn(
 	std::uint32_t state[16],
-	std::uint32_t const * msg,
+	block_words_t const & msg,
 	bounded::integer<0, 6> const round
 ) -> void {
 	// Select the message schedule based on the round.
@@ -59,23 +61,24 @@ inline void compress_pre(
 	std::uint64_t counter,
 	std::uint8_t flags
 ) {
-	std::uint32_t block_words[16];
-	block_words[0] = load32(block + 4 * 0);
-	block_words[1] = load32(block + 4 * 1);
-	block_words[2] = load32(block + 4 * 2);
-	block_words[3] = load32(block + 4 * 3);
-	block_words[4] = load32(block + 4 * 4);
-	block_words[5] = load32(block + 4 * 5);
-	block_words[6] = load32(block + 4 * 6);
-	block_words[7] = load32(block + 4 * 7);
-	block_words[8] = load32(block + 4 * 8);
-	block_words[9] = load32(block + 4 * 9);
-	block_words[10] = load32(block + 4 * 10);
-	block_words[11] = load32(block + 4 * 11);
-	block_words[12] = load32(block + 4 * 12);
-	block_words[13] = load32(block + 4 * 13);
-	block_words[14] = load32(block + 4 * 14);
-	block_words[15] = load32(block + 4 * 15);
+	auto const block_words = block_words_t{
+		load32(block + 4 * 0),
+		load32(block + 4 * 1),
+		load32(block + 4 * 2),
+		load32(block + 4 * 3),
+		load32(block + 4 * 4),
+		load32(block + 4 * 5),
+		load32(block + 4 * 6),
+		load32(block + 4 * 7),
+		load32(block + 4 * 8),
+		load32(block + 4 * 9),
+		load32(block + 4 * 10),
+		load32(block + 4 * 11),
+		load32(block + 4 * 12),
+		load32(block + 4 * 13),
+		load32(block + 4 * 14),
+		load32(block + 4 * 15),
+	};
 
 	state[0] = cv[0_bi];
 	state[1] = cv[1_bi];
@@ -94,13 +97,13 @@ inline void compress_pre(
 	state[14] = static_cast<std::uint32_t>(block_len);
 	state[15] = static_cast<std::uint32_t>(flags);
 
-	round_fn(state, &block_words[0], 0_bi);
-	round_fn(state, &block_words[0], 1_bi);
-	round_fn(state, &block_words[0], 2_bi);
-	round_fn(state, &block_words[0], 3_bi);
-	round_fn(state, &block_words[0], 4_bi);
-	round_fn(state, &block_words[0], 5_bi);
-	round_fn(state, &block_words[0], 6_bi);
+	round_fn(state, block_words, 0_bi);
+	round_fn(state, block_words, 1_bi);
+	round_fn(state, block_words, 2_bi);
+	round_fn(state, block_words, 3_bi);
+	round_fn(state, block_words, 4_bi);
+	round_fn(state, block_words, 5_bi);
+	round_fn(state, block_words, 6_bi);
 }
 
 export auto compress_in_place_portable(
