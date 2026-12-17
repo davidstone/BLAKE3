@@ -284,7 +284,7 @@ inline void load_counters4(
 static void hash4_neon(
 	std::uint8_t const * const * inputs,
 	std::size_t blocks,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
 	std::uint8_t flags,
@@ -293,14 +293,14 @@ static void hash4_neon(
 	std::uint8_t * out
 ) {
 	uint32x4_t h_vecs[8] = {
-		set1_128(key[0]),
-		set1_128(key[1]),
-		set1_128(key[2]),
-		set1_128(key[3]),
-		set1_128(key[4]),
-		set1_128(key[5]),
-		set1_128(key[6]),
-		set1_128(key[7]),
+		set1_128(key[0_bi]),
+		set1_128(key[1_bi]),
+		set1_128(key[2_bi]),
+		set1_128(key[3_bi]),
+		set1_128(key[4_bi]),
+		set1_128(key[5_bi]),
+		set1_128(key[6_bi]),
+		set1_128(key[7_bi]),
 	};
 	uint32x4_t counter_low_vec, counter_high_vec;
 	load_counters4(counter, increment_counter, &counter_low_vec, &counter_high_vec);
@@ -324,10 +324,10 @@ static void hash4_neon(
 			h_vecs[5],
 			h_vecs[6],
 			h_vecs[7],
-			set1_128(iv[0]),
-			set1_128(iv[1]),
-			set1_128(iv[2]),
-			set1_128(iv[3]),
+			set1_128(iv[0_bi]),
+			set1_128(iv[1_bi]),
+			set1_128(iv[2_bi]),
+			set1_128(iv[3_bi]),
 			counter_low_vec,
 			counter_high_vec,
 			block_len_vec,
@@ -383,15 +383,14 @@ void compress_in_place_portable(
 inline void hash_one_neon(
 	std::uint8_t const * input,
 	std::size_t blocks,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint64_t counter,
 	std::uint8_t flags,
 	std::uint8_t flags_start,
 	std::uint8_t flags_end,
 	std::uint8_t out[output_length]
 ) {
-	std::uint32_t cv[8];
-	std::memcpy(cv, key, key_length);
+	auto cv = key;
 	std::uint8_t block_flags = flags | flags_start;
 	while (blocks > 0) {
 		if (blocks == 1) {
@@ -405,14 +404,14 @@ inline void hash_one_neon(
 		blocks -= 1;
 		block_flags = flags;
 	}
-	std::memcpy(out, cv, output_length);
+	std::memcpy(out, containers::data(cv), output_length);
 }
 
 export void hash_many_neon(
 	std::uint8_t const * const * inputs,
 	std::size_t num_inputs,
 	std::size_t blocks,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
 	std::uint8_t flags,

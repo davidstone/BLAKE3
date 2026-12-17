@@ -53,7 +53,7 @@ inline auto round_fn(
 
 inline void compress_pre(
 	std::uint32_t state[16],
-	std::uint32_t const cv[8],
+	cv_t const & cv,
 	std::uint8_t const block[block_length],
 	std::uint8_t block_len,
 	std::uint64_t counter,
@@ -77,18 +77,18 @@ inline void compress_pre(
 	block_words[14] = load32(block + 4 * 14);
 	block_words[15] = load32(block + 4 * 15);
 
-	state[0] = cv[0];
-	state[1] = cv[1];
-	state[2] = cv[2];
-	state[3] = cv[3];
-	state[4] = cv[4];
-	state[5] = cv[5];
-	state[6] = cv[6];
-	state[7] = cv[7];
-	state[8] = iv[0];
-	state[9] = iv[1];
-	state[10] = iv[2];
-	state[11] = iv[3];
+	state[0] = cv[0_bi];
+	state[1] = cv[1_bi];
+	state[2] = cv[2_bi];
+	state[3] = cv[3_bi];
+	state[4] = cv[4_bi];
+	state[5] = cv[5_bi];
+	state[6] = cv[6_bi];
+	state[7] = cv[7_bi];
+	state[8] = iv[0_bi];
+	state[9] = iv[1_bi];
+	state[10] = iv[2_bi];
+	state[11] = iv[3_bi];
 	state[12] = counter_low(counter);
 	state[13] = counter_high(counter);
 	state[14] = static_cast<std::uint32_t>(block_len);
@@ -104,7 +104,7 @@ inline void compress_pre(
 }
 
 export auto compress_in_place_portable(
-	std::uint32_t cv[8],
+	cv_t & cv,
 	std::uint8_t const block[block_length],
 	std::uint8_t block_len,
 	std::uint64_t counter,
@@ -112,18 +112,18 @@ export auto compress_in_place_portable(
 ) -> void {
 	std::uint32_t state[16];
 	compress_pre(state, cv, block, block_len, counter, flags);
-	cv[0] = state[0] ^ state[8];
-	cv[1] = state[1] ^ state[9];
-	cv[2] = state[2] ^ state[10];
-	cv[3] = state[3] ^ state[11];
-	cv[4] = state[4] ^ state[12];
-	cv[5] = state[5] ^ state[13];
-	cv[6] = state[6] ^ state[14];
-	cv[7] = state[7] ^ state[15];
+	cv[0_bi] = state[0] ^ state[8];
+	cv[1_bi] = state[1] ^ state[9];
+	cv[2_bi] = state[2] ^ state[10];
+	cv[3_bi] = state[3] ^ state[11];
+	cv[4_bi] = state[4] ^ state[12];
+	cv[5_bi] = state[5] ^ state[13];
+	cv[6_bi] = state[6] ^ state[14];
+	cv[7_bi] = state[7] ^ state[15];
 }
 
 export auto compress_xof_portable(
-	std::uint32_t const cv[8],
+	cv_t const & cv,
 	std::uint8_t const block[block_length],
 	std::uint8_t block_len,
 	std::uint64_t counter,
@@ -141,28 +141,27 @@ export auto compress_xof_portable(
 	store32(&out[5 * 4], state[5] ^ state[13]);
 	store32(&out[6 * 4], state[6] ^ state[14]);
 	store32(&out[7 * 4], state[7] ^ state[15]);
-	store32(&out[8 * 4], state[8] ^ cv[0]);
-	store32(&out[9 * 4], state[9] ^ cv[1]);
-	store32(&out[10 * 4], state[10] ^ cv[2]);
-	store32(&out[11 * 4], state[11] ^ cv[3]);
-	store32(&out[12 * 4], state[12] ^ cv[4]);
-	store32(&out[13 * 4], state[13] ^ cv[5]);
-	store32(&out[14 * 4], state[14] ^ cv[6]);
-	store32(&out[15 * 4], state[15] ^ cv[7]);
+	store32(&out[8 * 4], state[8] ^ cv[0_bi]);
+	store32(&out[9 * 4], state[9] ^ cv[1_bi]);
+	store32(&out[10 * 4], state[10] ^ cv[2_bi]);
+	store32(&out[11 * 4], state[11] ^ cv[3_bi]);
+	store32(&out[12 * 4], state[12] ^ cv[4_bi]);
+	store32(&out[13 * 4], state[13] ^ cv[5_bi]);
+	store32(&out[14 * 4], state[14] ^ cv[6_bi]);
+	store32(&out[15 * 4], state[15] ^ cv[7_bi]);
 }
 
 inline void hash_one_portable(
 	std::uint8_t const * input,
 	std::size_t blocks,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint64_t counter,
 	std::uint8_t flags,
 	std::uint8_t flags_start,
 	std::uint8_t flags_end,
 	std::uint8_t out[output_length]
 ) {
-	std::uint32_t cv[8];
-	std::memcpy(cv, key, key_length);
+	auto cv = key;
 	std::uint8_t block_flags = flags | flags_start;
 	while (blocks > 0) {
 		if (blocks == 1) {
@@ -180,7 +179,7 @@ export auto hash_many_portable(
 	std::uint8_t const * const * inputs,
 	std::size_t num_inputs,
 	std::size_t blocks,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
 	std::uint8_t flags,

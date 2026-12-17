@@ -339,7 +339,7 @@ void load_counters(
 void hash8_avx2(
 	std::uint8_t const * const * inputs,
 	std::size_t blocks,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
 	std::uint8_t flags,
@@ -348,14 +348,14 @@ void hash8_avx2(
 	std::uint8_t * out
 ) {
 	__m256i h_vecs[8] = {
-		set1(key[0]),
-		set1(key[1]),
-		set1(key[2]),
-		set1(key[3]),
-		set1(key[4]),
-		set1(key[5]),
-		set1(key[6]),
-		set1(key[7]),
+		set1(key[0_bi]),
+		set1(key[1_bi]),
+		set1(key[2_bi]),
+		set1(key[3_bi]),
+		set1(key[4_bi]),
+		set1(key[5_bi]),
+		set1(key[6_bi]),
+		set1(key[7_bi]),
 	};
 	__m256i counter_low_vec, counter_high_vec;
 	load_counters(counter, increment_counter, &counter_low_vec, &counter_high_vec);
@@ -379,10 +379,10 @@ void hash8_avx2(
 			h_vecs[5],
 			h_vecs[6],
 			h_vecs[7],
-			set1(iv[0]),
-			set1(iv[1]),
-			set1(iv[2]),
-			set1(iv[3]),
+			set1(iv[0_bi]),
+			set1(iv[1_bi]),
+			set1(iv[2_bi]),
+			set1(iv[3_bi]),
 			counter_low_vec,
 			counter_high_vec,
 			block_len_vec,
@@ -422,7 +422,7 @@ export void hash_many_avx2_cxx(
 	std::uint8_t const * const * inputs,
 	std::size_t num_inputs,
 	std::size_t blocks,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
 	std::uint8_t flags,

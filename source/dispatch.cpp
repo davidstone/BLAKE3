@@ -13,6 +13,7 @@ import blake3.sse2_cxx;
 import blake3.sse41_cxx;
 import blake3.x86_asm;
 
+import containers;
 import std_module;
 
 namespace blake3 {
@@ -54,7 +55,7 @@ export auto hash_many(
 	std::uint8_t const * const * inputs,
 	std::size_t num_inputs,
 	std::size_t blocks,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
 	std::uint8_t flags,
@@ -97,13 +98,15 @@ export auto hash_many(
 }
 
 export auto compress_in_place(
-	std::uint32_t cv[8],
+	cv_t & cv,
 	std::uint8_t const block[block_length],
 	std::uint8_t block_len,
 	std::uint64_t counter,
 	std::uint8_t flags
 ) -> void {
-	auto call = [&](auto const function) { function(cv, block, block_len, counter, flags); };
+	auto call = [&](auto const function) {
+		function(cv, block, block_len, counter, flags);
+	};
 #if defined(BLAKE3_IS_X86)
 	auto const features = get_cpu_features();
 	if (features.avx512) {
@@ -121,7 +124,7 @@ export auto compress_in_place(
 }
 
 export auto compress_xof(
-	std::uint32_t const cv[8],
+	cv_t const & cv,
 	std::uint8_t const block[block_length],
 	std::uint8_t block_len,
 	std::uint64_t counter,
@@ -148,7 +151,7 @@ export auto compress_xof(
 }
 
 export auto xof_many(
-	std::uint32_t const cv[8],
+	cv_t const & cv,
 	std::uint8_t const block[block_length],
 	std::uint8_t block_len,
 	std::uint64_t counter,

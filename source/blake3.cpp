@@ -56,17 +56,17 @@ enum blake3_flags {
 
 struct output_t {
 	explicit output_t(
-		std::uint32_t const input_cv_[8],
+		cv_t const & input_cv_,
 		std::uint8_t const block_[block_length],
 		std::uint8_t block_len_,
 		std::uint64_t counter_,
 		std::uint8_t flags_
 	):
+		input_cv(input_cv_),
 		counter(counter_),
 		block_len(block_len_),
 		flags(flags_)
 	{
-		std::memcpy(input_cv, input_cv_, 32);
 		std::memcpy(block, block_, block_length);
 	}
 
@@ -77,8 +77,7 @@ struct output_t {
 	// bytes. For that reason, chaining values in the CV stack are represented as
 	// bytes.
 	auto chaining_value(this output_t const & self, std::uint8_t cv[32]) -> void {
-		std::uint32_t cv_words[8];
-		std::memcpy(cv_words, self.input_cv, 32);
+		auto cv_words = self.input_cv;
 		compress_in_place(cv_words, self.block, self.block_len, self.counter, self.flags);
 		store_cv_words(cv, cv_words);
 	}
@@ -139,7 +138,7 @@ struct output_t {
 		}
 	}
 	
-	std::uint32_t input_cv[8];
+	cv_t input_cv;
 	std::uint64_t counter;
 	std::uint8_t block[block_length];
 	std::uint8_t block_len;
@@ -147,22 +146,23 @@ struct output_t {
 };
 
 auto load_key_words(
-	key_t const & key,
-	std::uint32_t key_words[8]
-) -> void {
-	key_words[0] = load32(&key[0_bi * 4_bi]);
-	key_words[1] = load32(&key[1_bi * 4_bi]);
-	key_words[2] = load32(&key[2_bi * 4_bi]);
-	key_words[3] = load32(&key[3_bi * 4_bi]);
-	key_words[4] = load32(&key[4_bi * 4_bi]);
-	key_words[5] = load32(&key[5_bi * 4_bi]);
-	key_words[6] = load32(&key[6_bi * 4_bi]);
-	key_words[7] = load32(&key[7_bi * 4_bi]);
+	key_t const & key
+) -> cv_t {
+	return cv_t{
+		load32(&key[0_bi * 4_bi]),
+		load32(&key[1_bi * 4_bi]),
+		load32(&key[2_bi * 4_bi]),
+		load32(&key[3_bi * 4_bi]),
+		load32(&key[4_bi * 4_bi]),
+		load32(&key[5_bi * 4_bi]),
+		load32(&key[6_bi * 4_bi]),
+		load32(&key[7_bi * 4_bi]),
+	};
 }
 
 inline output_t parent_output(
 	std::uint8_t const block[block_length],
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint8_t flags
 ) {
 	return output_t(key, block, block_length, 0, flags | PARENT);
@@ -185,15 +185,15 @@ inline std::size_t left_subtree_len(std::size_t input_len) {
 }
 
 struct chunk_state {
-	explicit constexpr chunk_state(std::uint32_t const key[8], std::uint8_t flags_):
+	explicit constexpr chunk_state(cv_t const key, std::uint8_t flags_):
+		cv(key),
 		flags(flags_)
 	{
-		std::memcpy(cv, key, key_length);
 	}
 
 	auto reset(
 		this chunk_state & self,
-		std::uint32_t const key[8],
+		cv_t const & key,
 		std::uint64_t const chunk_counter
 	) -> void {
 		self = chunk_state(key, self.flags);
@@ -276,7 +276,7 @@ struct chunk_state {
 		return output_t(self.cv, self.buf, self.buf_len, self.chunk_counter, block_flags);
 	}
 	
-	std::uint32_t cv[8];
+	cv_t cv;
 	std::uint64_t chunk_counter = 0;
 	std::uint8_t buf[block_length] = {};
 	std::uint8_t buf_len = 0;
@@ -291,7 +291,7 @@ struct chunk_state {
 inline std::size_t compress_chunks_parallel(
 	std::uint8_t const * input,
 	std::size_t input_len,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
 	std::uint8_t * out
@@ -344,7 +344,7 @@ inline std::size_t compress_chunks_parallel(
 inline std::size_t compress_parents_parallel(
 	std::uint8_t const * child_chaining_values,
 	std::size_t num_chaining_values,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint8_t flags,
 	std::uint8_t * out
 ) {
@@ -405,7 +405,7 @@ inline std::size_t compress_parents_parallel(
 std::size_t compress_subtree_wide(
 	std::uint8_t const * input,
 	std::size_t input_len,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
 	std::uint8_t * out,
@@ -497,7 +497,7 @@ std::size_t compress_subtree_wide(
 inline void compress_subtree_to_parent_node(
 	std::uint8_t const * input,
 	std::size_t input_len,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
 	std::uint8_t out[2 * output_length],
@@ -537,9 +537,7 @@ export struct hasher {
 	static constexpr auto make_keyed(
 		key_t const & key
 	) -> hasher {
-		std::uint32_t key_words[8];
-		load_key_words(key, key_words);
-		return hasher(key_words, KEYED_HASH);
+		return hasher(load_key_words(key), KEYED_HASH);
 	}
 	static constexpr auto make_derived_keyed(
 		containers::string_view const context
@@ -547,9 +545,7 @@ export struct hasher {
 		auto context_hasher = hasher(iv, DERIVE_KEY_CONTEXT);
 		context_hasher.update(containers::as_bytes(context));
 		auto const context_key = context_hasher.finalize();
-		std::uint32_t context_key_words[8];
-		load_key_words(context_key, context_key_words);
-		return hasher(context_key_words, DERIVE_KEY_MATERIAL);
+		return hasher(load_key_words(context_key), DERIVE_KEY_MATERIAL);
 	}
 
 	auto update(
@@ -628,10 +624,10 @@ export struct hasher {
 	}
 	
 private:
-	explicit constexpr hasher(std::uint32_t const key_[8], std::uint8_t flags):
+	explicit constexpr hasher(cv_t const key_, std::uint8_t flags):
+		key(key_),
 		chunk(key_, flags)
 	{
-		std::memcpy(key, key_, key_length);
 	}
 
 	// As described in push_cv() below, we do "lazy merging", delaying
@@ -816,7 +812,7 @@ private:
 		}
 	}
 	
-	std::uint32_t key[8];
+	cv_t key;
 	chunk_state chunk;
 	std::uint8_t cv_stack_len = 0;
 	// The stack size is max_depth + 1 because we do lazy merging. For example,

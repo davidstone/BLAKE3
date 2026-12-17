@@ -16,6 +16,7 @@ import blake3.constants;
 import blake3.util;
 
 import bounded;
+import containers;
 import std_module;
 
 #pragma clang attribute push(__attribute__((target("sse2"))), apply_to = function)
@@ -118,15 +119,15 @@ __m128i blend_epi16(__m128i a, __m128i b, int16_t const imm8) {
 
 void compress_pre(
 	__m128i rows[4],
-	std::uint32_t const cv[8],
+	cv_t const & cv,
 	std::uint8_t const block[block_length],
 	std::uint8_t block_len,
 	std::uint64_t counter,
 	std::uint8_t flags
 ) {
-	rows[0] = loadu(reinterpret_cast<std::uint8_t const *>(&cv[0]));
-	rows[1] = loadu(reinterpret_cast<std::uint8_t const *>(&cv[4]));
-	rows[2] = set4(iv[0], iv[1], iv[2], iv[3]);
+	rows[0] = loadu(reinterpret_cast<std::uint8_t const *>(&cv[0_bi]));
+	rows[1] = loadu(reinterpret_cast<std::uint8_t const *>(&cv[4_bi]));
+	rows[2] = set4(iv[0_bi], iv[1_bi], iv[2_bi], iv[3_bi]);
 	rows[3] = set4(
 		counter_low(counter),
 		counter_high(counter),
@@ -297,7 +298,7 @@ void compress_pre(
 }
 
 export void compress_in_place_sse2_cxx(
-	std::uint32_t cv[8],
+	cv_t & cv,
 	std::uint8_t const block[block_length],
 	std::uint8_t block_len,
 	std::uint64_t counter,
@@ -305,12 +306,12 @@ export void compress_in_place_sse2_cxx(
 ) {
 	__m128i rows[4];
 	compress_pre(rows, cv, block, block_len, counter, flags);
-	storeu(xorv(rows[0], rows[2]), reinterpret_cast<std::uint8_t *>(&cv[0]));
-	storeu(xorv(rows[1], rows[3]), reinterpret_cast<std::uint8_t *>(&cv[4]));
+	storeu(xorv(rows[0], rows[2]), reinterpret_cast<std::uint8_t *>(&cv[0_bi]));
+	storeu(xorv(rows[1], rows[3]), reinterpret_cast<std::uint8_t *>(&cv[4_bi]));
 }
 
 export void compress_xof_sse2_cxx(
-	std::uint32_t const cv[8],
+	cv_t const & cv,
 	std::uint8_t const block[block_length],
 	std::uint8_t block_len,
 	std::uint64_t counter,
@@ -321,8 +322,8 @@ export void compress_xof_sse2_cxx(
 	compress_pre(rows, cv, block, block_len, counter, flags);
 	storeu(xorv(rows[0], rows[2]), &out[0]);
 	storeu(xorv(rows[1], rows[3]), &out[16]);
-	storeu(xorv(rows[2], loadu(reinterpret_cast<std::uint8_t const *>(&cv[0]))), &out[32]);
-	storeu(xorv(rows[3], loadu(reinterpret_cast<std::uint8_t const *>(&cv[4]))), &out[48]);
+	storeu(xorv(rows[2], loadu(reinterpret_cast<std::uint8_t const *>(&cv[0_bi]))), &out[32]);
+	storeu(xorv(rows[3], loadu(reinterpret_cast<std::uint8_t const *>(&cv[4_bi]))), &out[48]);
 }
 
 [[gnu::always_inline]] auto round_fn(
@@ -518,7 +519,7 @@ void load_counters(
 static void hash4_sse2(
 	std::uint8_t const * const * inputs,
 	std::size_t blocks,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
 	std::uint8_t flags,
@@ -527,14 +528,14 @@ static void hash4_sse2(
 	std::uint8_t * out
 ) {
 	__m128i h_vecs[8] = {
-		set1(key[0]),
-		set1(key[1]),
-		set1(key[2]),
-		set1(key[3]),
-		set1(key[4]),
-		set1(key[5]),
-		set1(key[6]),
-		set1(key[7]),
+		set1(key[0_bi]),
+		set1(key[1_bi]),
+		set1(key[2_bi]),
+		set1(key[3_bi]),
+		set1(key[4_bi]),
+		set1(key[5_bi]),
+		set1(key[6_bi]),
+		set1(key[7_bi]),
 	};
 	__m128i counter_low_vec, counter_high_vec;
 	load_counters(counter, increment_counter, &counter_low_vec, &counter_high_vec);
@@ -558,10 +559,10 @@ static void hash4_sse2(
 			h_vecs[5],
 			h_vecs[6],
 			h_vecs[7],
-			set1(iv[0]),
-			set1(iv[1]),
-			set1(iv[2]),
-			set1(iv[3]),
+			set1(iv[0_bi]),
+			set1(iv[1_bi]),
+			set1(iv[2_bi]),
+			set1(iv[3_bi]),
 			counter_low_vec,
 			counter_high_vec,
 			block_len_vec,
@@ -603,15 +604,14 @@ static void hash4_sse2(
 void hash_one_sse2(
 	std::uint8_t const * input,
 	std::size_t blocks,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint64_t counter,
 	std::uint8_t flags,
 	std::uint8_t flags_start,
 	std::uint8_t flags_end,
 	std::uint8_t out[output_length]
 ) {
-	std::uint32_t cv[8];
-	std::memcpy(cv, key, key_length);
+	auto cv = key;
 	std::uint8_t block_flags = flags | flags_start;
 	while (blocks > 0) {
 		if (blocks == 1) {
@@ -622,14 +622,14 @@ void hash_one_sse2(
 		blocks -= 1;
 		block_flags = flags;
 	}
-	std::memcpy(out, cv, output_length);
+	std::memcpy(out, containers::data(cv), output_length);
 }
 
 export void hash_many_sse2_cxx(
 	std::uint8_t const * const * inputs,
 	std::size_t num_inputs,
 	std::size_t blocks,
-	std::uint32_t const key[8],
+	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
 	std::uint8_t flags,

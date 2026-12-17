@@ -247,11 +247,11 @@ void bench_single_compression(benchmark::State & state, isa const kind) {
 		return;
 	}
 	constexpr auto length = static_cast<std::uint8_t>(blake3::block_length);
-	auto cv = containers::array<std::uint32_t, 8_bi>{1, 1, 1, 1, 1, 1, 1, 1};
+	auto cv = blake3::cv_t{1, 1, 1, 1, 1, 1, 1, 1};
 	auto input = random_input(bounded::constant<blake3::block_length>, 0);
 	auto const block = input.get().data();
 	for (auto _ : state) {
-		function(containers::data(cv), reinterpret_cast<std::uint8_t const *>(block), length, 0, 0);
+		function(cv, reinterpret_cast<std::uint8_t const *>(block), length, 0, 0);
 		benchmark::DoNotOptimize(cv);
 	}
 	set_bytes_per_iteration(state, bounded::constant<blake3::block_length>);
@@ -263,12 +263,12 @@ void bench_single_compression_xof(benchmark::State & state, isa const kind) {
 		return;
 	}
 	constexpr auto length = static_cast<std::uint8_t>(blake3::block_length);
-	auto const cv = containers::array<std::uint32_t, 8_bi>{1, 1, 1, 1, 1, 1, 1, 1};
+	auto const cv = blake3::cv_t{1, 1, 1, 1, 1, 1, 1, 1};
 	auto input = random_input(bounded::constant<blake3::block_length>, 0);
 	auto const block = input.get().data();
 	auto out = containers::array<std::uint8_t, bounded::constant<blake3::block_length>>();
 	for (auto _ : state) {
-		function(containers::data(cv), reinterpret_cast<std::uint8_t const *>(block), length, 0, 0, out.data());
+		function(cv, reinterpret_cast<std::uint8_t const *>(block), length, 0, 0, out.data());
 		benchmark::DoNotOptimize(out);
 	}
 	set_bytes_per_iteration(state, bounded::constant<blake3::block_length>);
@@ -296,12 +296,12 @@ auto many_inputs(
 			})
 		);
 		auto out = containers::array<std::uint8_t, max_simd_degree * bounded::constant<blake3::output_length>>();
-		auto const key = containers::array<std::uint32_t, 8_bi>({});
+		auto const key = blake3::cv_t({});
 		function(
 			containers::data(input_pointers),
 			std::size_t(degree),
 			std::size_t(input_len / bounded::constant<blake3::block_length>),
-			containers::data(key),
+			key,
 			0,
 			increment_counter,
 			0,
