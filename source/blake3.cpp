@@ -312,7 +312,7 @@ inline std::size_t compress_chunks_parallel(
 
 	hash_many(
 		chunks_array,
-		chunk_length / block_length,
+		bounded::constant<chunk_length> / bounded::constant<block_length>,
 		key,
 		chunk_counter,
 		true,
@@ -357,7 +357,7 @@ inline std::size_t compress_parents_parallel(
 
 	hash_many(
 		parents_array,
-		1,
+		1_bi,
 		key,
 		0, // Parents always use counter 0.
 		false,

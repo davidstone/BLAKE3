@@ -6,6 +6,7 @@ module;
 
 import blake3.constants;
 
+import bounded;
 import containers;
 import std_module;
 
@@ -125,7 +126,7 @@ namespace blake3 {
 
 export inline auto hash_many_sse2_asm(
 	containers::span<std::uint8_t const * const> const inputs,
-	std::size_t blocks,
+	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
@@ -137,7 +138,7 @@ export inline auto hash_many_sse2_asm(
 	::blake3_hash_many_sse2_asm(
 		containers::data(inputs),
 		std::size_t(containers::size(inputs)),
-		blocks,
+		std::size_t(blocks),
 		containers::data(key),
 		counter,
 		increment_counter,
@@ -149,7 +150,7 @@ export inline auto hash_many_sse2_asm(
 }
 export inline auto hash_many_sse41_asm(
 	containers::span<std::uint8_t const * const> const inputs,
-	std::size_t blocks,
+	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
@@ -161,7 +162,7 @@ export inline auto hash_many_sse41_asm(
 	::blake3_hash_many_sse41_asm(
 		containers::data(inputs),
 		std::size_t(containers::size(inputs)),
-		blocks,
+		std::size_t(blocks),
 		containers::data(key),
 		counter,
 		increment_counter,
@@ -173,7 +174,7 @@ export inline auto hash_many_sse41_asm(
 }
 export inline auto hash_many_avx2_asm(
 	containers::span<std::uint8_t const * const> const inputs,
-	std::size_t blocks,
+	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
@@ -185,7 +186,7 @@ export inline auto hash_many_avx2_asm(
 	::blake3_hash_many_avx2_asm(
 		containers::data(inputs),
 		std::size_t(containers::size(inputs)),
-		blocks,
+		std::size_t(blocks),
 		containers::data(key),
 		counter,
 		increment_counter,
@@ -197,7 +198,7 @@ export inline auto hash_many_avx2_asm(
 }
 export inline auto hash_many_avx512_asm(
 	containers::span<std::uint8_t const * const> const inputs,
-	std::size_t blocks,
+	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
@@ -209,7 +210,7 @@ export inline auto hash_many_avx512_asm(
 	::blake3_hash_many_avx512_asm(
 		containers::data(inputs),
 		std::size_t(containers::size(inputs)),
-		blocks,
+		std::size_t(blocks),
 		containers::data(key),
 		counter,
 		increment_counter,

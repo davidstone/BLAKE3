@@ -165,7 +165,7 @@ constexpr auto hash_many_kernel(
 	}
 }
 
-using input_length_t = bounded::integer<64, 1024 * 1024>;
+using input_length_t = bounded::integer<64, 1024>;
 
 auto random_bytes(
 	containers::array_size_type<std::byte> const length,
@@ -299,7 +299,7 @@ auto many_inputs(
 		auto const key = blake3::cv_t({});
 		function(
 			input_pointers,
-			std::size_t(input_len / bounded::constant<blake3::block_length>),
+			input_len / bounded::constant<blake3::block_length>,
 			key,
 			0,
 			increment_counter,
@@ -333,10 +333,9 @@ void bench_incremental(benchmark::State & state, input_length_t const length) {
 	set_bytes_per_iteration(state, length);
 }
 
-// Upstream's comment: this should be close to `bench_incremental_0064_kib`,
-// within 80% or so.
+// This should be close to `bench_incremental_001_kib`, within 80% or so
 void bench_two_updates(benchmark::State & state) {
-	constexpr auto length = 64_bi * kib;
+	constexpr auto length = 1024_bi;
 	auto input = random_input(length, 0);
 	for (auto _ : state) {
 		auto hasher = blake3::hasher();
@@ -373,12 +372,11 @@ auto const registered = [] {
 		bounded::constant<blake3::block_length>
 	);
 
-	for (auto const base : containers::integer_range(10_bi)) {
-		auto const number_of_kib = (1_bi << base);
+	for (auto const base : containers::array{64_bi, 1024_bi}) {
 		benchmark::RegisterBenchmark(
-			std::format("bench_incremental/{}_kib", number_of_kib),
+			std::format("bench_incremental/{}", base),
 			bench_incremental,
-			number_of_kib * kib
+			base
 		);
 	}
 

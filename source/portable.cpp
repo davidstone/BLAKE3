@@ -126,7 +126,7 @@ export auto compress_xof_portable(
 
 inline void hash_one_portable(
 	std::uint8_t const * input,
-	std::size_t blocks,
+	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t counter,
 	std::uint8_t flags,
@@ -136,13 +136,12 @@ inline void hash_one_portable(
 ) {
 	auto cv = key;
 	std::uint8_t block_flags = flags | flags_start;
-	while (blocks > 0) {
-		if (blocks == 1) {
+	for (auto const block : containers::integer_range(blocks)) {
+		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
 		}
 		compress_in_place_portable(cv, input, block_length, counter, block_flags);
-		input = &input[block_length];
-		blocks -= 1;
+		input += block_length;
 		block_flags = flags;
 	}
 	store_cv_words(out, cv);
@@ -150,7 +149,7 @@ inline void hash_one_portable(
 
 export auto hash_many_portable(
 	containers::span<std::uint8_t const * const> const inputs,
-	std::size_t const blocks,
+	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t const counter,
 	bool const increment_counter,

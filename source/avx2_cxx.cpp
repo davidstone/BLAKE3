@@ -340,7 +340,7 @@ void load_counters(
 
 void hash8_avx2(
 	std::uint8_t const * const * inputs,
-	std::size_t blocks,
+	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
@@ -363,14 +363,14 @@ void hash8_avx2(
 	load_counters(counter, increment_counter, &counter_low_vec, &counter_high_vec);
 	std::uint8_t block_flags = flags | flags_start;
 
-	for (std::size_t block = 0; block < blocks; block++) {
-		if (block + 1 == blocks) {
+	for (auto const block : containers::integer_range(blocks)) {
+		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
 		}
 		__m256i block_len_vec = set1(block_length);
 		__m256i block_flags_vec = set1(block_flags);
 		__m256i msg_vecs[16];
-		transpose_msg_vecs(inputs, block * block_length, msg_vecs);
+		transpose_msg_vecs(inputs, std::size_t(block) * block_length, msg_vecs);
 
 		__m256i v[16] = {
 			h_vecs[0],
@@ -422,7 +422,7 @@ void hash8_avx2(
 
 export void hash_many_avx2_cxx(
 	containers::span<std::uint8_t const * const> const inputs,
-	std::size_t blocks,
+	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,

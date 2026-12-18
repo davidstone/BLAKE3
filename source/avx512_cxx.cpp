@@ -594,7 +594,7 @@ void load_counters4(
 
 static void hash4_avx512(
 	std::uint8_t const * const * inputs,
-	std::size_t blocks,
+	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
@@ -617,14 +617,14 @@ static void hash4_avx512(
 	load_counters4(counter, increment_counter, &counter_low_vec, &counter_high_vec);
 	std::uint8_t block_flags = flags | flags_start;
 
-	for (std::size_t block = 0; block < blocks; block++) {
-		if (block + 1 == blocks) {
+	for (auto const block : containers::integer_range(blocks)) {
+		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
 		}
 		__m128i block_len_vec = set1_128(block_length);
 		__m128i block_flags_vec = set1_128(block_flags);
 		__m128i msg_vecs[16];
-		transpose_msg_vecs4(inputs, block * block_length, msg_vecs);
+		transpose_msg_vecs4(inputs, std::size_t(block) * block_length, msg_vecs);
 
 		__m128i v[16] = {
 			h_vecs[0],
@@ -960,7 +960,7 @@ void load_counters8(
 
 static void hash8_avx512(
 	std::uint8_t const * const * inputs,
-	std::size_t blocks,
+	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
@@ -983,14 +983,14 @@ static void hash8_avx512(
 	load_counters8(counter, increment_counter, &counter_low_vec, &counter_high_vec);
 	std::uint8_t block_flags = flags | flags_start;
 
-	for (std::size_t block = 0; block < blocks; block++) {
-		if (block + 1 == blocks) {
+	for (auto const block : containers::integer_range(blocks)) {
+		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
 		}
 		__m256i block_len_vec = set1_256(block_length);
 		__m256i block_flags_vec = set1_256(block_flags);
 		__m256i msg_vecs[16];
-		transpose_msg_vecs8(inputs, block * block_length, msg_vecs);
+		transpose_msg_vecs8(inputs, std::size_t(block) * block_length, msg_vecs);
 
 		__m256i v[16] = {
 			h_vecs[0],
@@ -1384,7 +1384,7 @@ void load_counters16(
 
 static void hash16_avx512(
 	std::uint8_t const * const * inputs,
-	std::size_t blocks,
+	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
@@ -1407,14 +1407,14 @@ static void hash16_avx512(
 	load_counters16(counter, increment_counter, &counter_low_vec, &counter_high_vec);
 	std::uint8_t block_flags = flags | flags_start;
 
-	for (std::size_t block = 0; block < blocks; block++) {
-		if (block + 1 == blocks) {
+	for (auto const block : containers::integer_range(blocks)) {
+		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
 		}
 		__m512i block_len_vec = set1_512(block_length);
 		__m512i block_flags_vec = set1_512(block_flags);
 		__m512i msg_vecs[16];
-		transpose_msg_vecs16(inputs, block * block_length, msg_vecs);
+		transpose_msg_vecs16(inputs, std::size_t(block) * block_length, msg_vecs);
 
 		__m512i v[16] = {
 			h_vecs[0],
@@ -1628,7 +1628,7 @@ static void xof16_avx512(
 
 void hash_one_avx512(
 	std::uint8_t const * input,
-	std::size_t blocks,
+	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t counter,
 	std::uint8_t flags,
@@ -1638,13 +1638,12 @@ void hash_one_avx512(
 ) {
 	auto cv = key;
 	std::uint8_t block_flags = flags | flags_start;
-	while (blocks > 0) {
-		if (blocks == 1) {
+	for (auto const block : containers::integer_range(blocks)) {
+		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
 		}
 		compress_in_place_avx512_cxx(cv, input, block_length, counter, block_flags);
-		input = &input[block_length];
-		blocks -= 1;
+		input += block_length;
 		block_flags = flags;
 	}
 	std::memcpy(out, containers::data(cv), output_length);
@@ -1652,7 +1651,7 @@ void hash_one_avx512(
 
 export void hash_many_avx512_cxx(
 	containers::span<std::uint8_t const * const> const inputs,
-	std::size_t blocks,
+	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,

@@ -13,6 +13,7 @@ import blake3.sse2_cxx;
 import blake3.sse41_cxx;
 import blake3.x86_asm;
 
+import bounded;
 import containers;
 import std_module;
 
@@ -53,7 +54,7 @@ constexpr auto xof_many_avx512 = xof_many_avx512_cxx;
 
 export auto hash_many(
 	containers::span<std::uint8_t const * const> const inputs,
-	std::size_t blocks,
+	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t counter,
 	bool increment_counter,
