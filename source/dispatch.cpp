@@ -88,8 +88,6 @@ export auto hash_many(
 	} else {
 		call(hash_many_portable);
 	}
-#elif defined __ARM_NEON
-	call(hash_many_neon);
 #else
 	call(hash_many_portable);
 #endif

@@ -23,8 +23,6 @@ export constexpr auto simd_degree() -> std::size_t {
 	} else {
 		return 1;
 	}
-#elif defined __ARM_NEON
-	return 4;
 #else
 	return 1;
 #endif

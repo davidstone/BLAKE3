@@ -9,7 +9,6 @@ target_sources(blake3 PUBLIC FILE_SET CXX_MODULES FILES
 	dispatch.cpp
 	get_cpu_features.cpp
 	invoke_maybe_parallel.cpp
-	neon.cpp
 	portable.cpp
 	simd_degree.cpp
 	sse2_cxx.cpp

@@ -22,8 +22,6 @@ namespace blake3 {
 
 #if defined(BLAKE3_IS_X86)
 	constexpr auto max_simd_degree = 16;
-#elif defined __ARM_NEON
-	constexpr auto max_simd_degree = 4;
 #else
 	constexpr auto max_simd_degree = 1;
 #endif
