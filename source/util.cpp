@@ -34,7 +34,7 @@ export inline auto store32(void * dst, std::uint32_t w) -> void {
 	p[3] = static_cast<std::uint8_t>(w >> 24);
 }
 
-export inline auto store_cv_words(std::uint8_t bytes_out[32], cv_t & cv) -> void {
+export inline auto store_cv_words(std::uint8_t bytes_out[32], cv_t const & cv) -> void {
 	store32(&bytes_out[0 * 4], cv[0_bi]);
 	store32(&bytes_out[1 * 4], cv[1_bi]);
 	store32(&bytes_out[2 * 4], cv[2_bi]);
