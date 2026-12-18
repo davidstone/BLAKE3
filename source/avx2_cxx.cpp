@@ -45,7 +45,7 @@ __m256i xorv(__m256i a, __m256i b) {
 }
 
 __m256i set1(std::uint32_t x) {
-	return _mm256_set1_epi32(static_cast<int32_t>(x));
+	return _mm256_set1_epi32(static_cast<std::int32_t>(x));
 }
 
 __m256i rot16(__m256i x) {
@@ -325,15 +325,15 @@ void load_counters(
 	__m256i * out_lo,
 	__m256i * out_hi
 ) {
-	__m256i const mask = _mm256_set1_epi32(-static_cast<int32_t>(increment_counter));
+	__m256i const mask = _mm256_set1_epi32(-static_cast<std::int32_t>(increment_counter));
 	__m256i const add0 = _mm256_set_epi32(7, 6, 5, 4, 3, 2, 1, 0);
 	__m256i const add1 = _mm256_and_si256(mask, add0);
-	__m256i l = _mm256_add_epi32(_mm256_set1_epi32(static_cast<int32_t>(counter)), add1);
+	__m256i l = _mm256_add_epi32(_mm256_set1_epi32(static_cast<std::int32_t>(counter)), add1);
 	__m256i carry = _mm256_cmpgt_epi32(
 		_mm256_xor_si256(add1, _mm256_set1_epi32(static_cast<int>(0x80000000))),
 		_mm256_xor_si256(l, _mm256_set1_epi32(static_cast<int>(0x80000000)))
 	);
-	__m256i h = _mm256_sub_epi32(_mm256_set1_epi32(static_cast<int32_t>(counter >> 32)), carry);
+	__m256i h = _mm256_sub_epi32(_mm256_set1_epi32(static_cast<std::int32_t>(counter >> 32)), carry);
 	*out_lo = l;
 	*out_hi = h;
 }

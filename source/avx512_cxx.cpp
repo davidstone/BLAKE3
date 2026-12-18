@@ -77,23 +77,23 @@ __m512i xor_512(__m512i a, __m512i b) {
 }
 
 __m128i set1_128(std::uint32_t x) {
-	return _mm_set1_epi32(static_cast<int32_t>(x));
+	return _mm_set1_epi32(static_cast<std::int32_t>(x));
 }
 
 __m256i set1_256(std::uint32_t x) {
-	return _mm256_set1_epi32(static_cast<int32_t>(x));
+	return _mm256_set1_epi32(static_cast<std::int32_t>(x));
 }
 
 __m512i set1_512(std::uint32_t x) {
-	return _mm512_set1_epi32(static_cast<int32_t>(x));
+	return _mm512_set1_epi32(static_cast<std::int32_t>(x));
 }
 
 __m128i set4(std::uint32_t a, std::uint32_t b, std::uint32_t c, std::uint32_t d) {
 	return _mm_setr_epi32(
-		static_cast<int32_t>(a),
-		static_cast<int32_t>(b),
-		static_cast<int32_t>(c),
-		static_cast<int32_t>(d)
+		static_cast<std::int32_t>(a),
+		static_cast<std::int32_t>(b),
+		static_cast<std::int32_t>(c),
+		static_cast<std::int32_t>(d)
 	);
 }
 
@@ -1359,11 +1359,11 @@ void load_counters16(
 	__m512i * out_lo,
 	__m512i * out_hi
 ) {
-	__m512i const mask = _mm512_set1_epi32(-static_cast<int32_t>(increment_counter));
+	__m512i const mask = _mm512_set1_epi32(-static_cast<std::int32_t>(increment_counter));
 	__m512i const deltas = _mm512_set_epi32(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0);
 	__m512i const masked_deltas = _mm512_and_si512(deltas, mask);
 	__m512i const low_words =
-		_mm512_add_epi32(_mm512_set1_epi32(static_cast<int32_t>(counter)), masked_deltas);
+		_mm512_add_epi32(_mm512_set1_epi32(static_cast<std::int32_t>(counter)), masked_deltas);
 	// The carry bit is 1 if the high bit of the word was 1 before addition and is
 	// 0 after.
 	// NOTE: It would be a bit more natural to use _mm512_cmp_epu32_mask to
@@ -1372,12 +1372,12 @@ void load_counters16(
 	__m512i const carries = _mm512_srli_epi32(
 		_mm512_andnot_si512(
 			low_words, // 0 after (gets inverted by andnot)
-			_mm512_set1_epi32(static_cast<int32_t>(counter))
+			_mm512_set1_epi32(static_cast<std::int32_t>(counter))
 		), // and 1 before
 		31
 	);
 	__m512i const high_words =
-		_mm512_add_epi32(_mm512_set1_epi32(static_cast<int32_t>(counter >> 32)), carries);
+		_mm512_add_epi32(_mm512_set1_epi32(static_cast<std::int32_t>(counter >> 32)), carries);
 	*out_lo = low_words;
 	*out_hi = high_words;
 }

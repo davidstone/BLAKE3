@@ -48,15 +48,15 @@ __m128i xorv(__m128i a, __m128i b) {
 }
 
 __m128i set1(std::uint32_t x) {
-	return _mm_set1_epi32(static_cast<int32_t>(x));
+	return _mm_set1_epi32(static_cast<std::int32_t>(x));
 }
 
 __m128i set4(std::uint32_t a, std::uint32_t b, std::uint32_t c, std::uint32_t d) {
 	return _mm_setr_epi32(
-		static_cast<int32_t>(a),
-		static_cast<int32_t>(b),
-		static_cast<int32_t>(c),
-		static_cast<int32_t>(d)
+		static_cast<std::int32_t>(a),
+		static_cast<std::int32_t>(b),
+		static_cast<std::int32_t>(c),
+		static_cast<std::int32_t>(d)
 	);
 }
 
@@ -504,15 +504,15 @@ void load_counters(
 	__m128i * out_lo,
 	__m128i * out_hi
 ) {
-	__m128i const mask = _mm_set1_epi32(-static_cast<int32_t>(increment_counter));
+	__m128i const mask = _mm_set1_epi32(-static_cast<std::int32_t>(increment_counter));
 	__m128i const add0 = _mm_set_epi32(3, 2, 1, 0);
 	__m128i const add1 = _mm_and_si128(mask, add0);
-	__m128i l = _mm_add_epi32(_mm_set1_epi32(static_cast<int32_t>(counter)), add1);
+	__m128i l = _mm_add_epi32(_mm_set1_epi32(static_cast<std::int32_t>(counter)), add1);
 	__m128i carry = _mm_cmpgt_epi32(
-		_mm_xor_si128(add1, _mm_set1_epi32(static_cast<int32_t>(0x80000000))),
-		_mm_xor_si128(l, _mm_set1_epi32(static_cast<int32_t>(0x80000000)))
+		_mm_xor_si128(add1, _mm_set1_epi32(static_cast<std::int32_t>(0x80000000))),
+		_mm_xor_si128(l, _mm_set1_epi32(static_cast<std::int32_t>(0x80000000)))
 	);
-	__m128i h = _mm_sub_epi32(_mm_set1_epi32(static_cast<int32_t>(counter >> 32)), carry);
+	__m128i h = _mm_sub_epi32(_mm_set1_epi32(static_cast<std::int32_t>(counter >> 32)), carry);
 	*out_lo = l;
 	*out_hi = h;
 }
