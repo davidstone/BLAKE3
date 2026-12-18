@@ -109,7 +109,7 @@ void undiagonalize(__m128i * row0, __m128i * row2, __m128i * row3) {
 	*row2 = _mm_shuffle_epi32(*row2, _MM_SHUFFLE(2, 1, 0, 3));
 }
 
-__m128i blend_epi16(__m128i a, __m128i b, int16_t const imm8) {
+__m128i blend_epi16(__m128i a, __m128i b, std::int16_t const imm8) {
 	__m128i const bits = _mm_set_epi16(0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01);
 	__m128i mask = _mm_set1_epi16(imm8);
 	mask = _mm_and_si128(mask, bits);
