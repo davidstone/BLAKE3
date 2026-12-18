@@ -16,6 +16,7 @@ import blake3.constants;
 import blake3.sse41_cxx;
 
 import bounded;
+import containers;
 import std_module;
 
 #pragma clang attribute push(__attribute__((target("avx2"))), apply_to = function)
@@ -420,8 +421,7 @@ void hash8_avx2(
 }
 
 export void hash_many_avx2_cxx(
-	std::uint8_t const * const * inputs,
-	std::size_t num_inputs,
+	containers::span<std::uint8_t const * const> const inputs,
 	std::size_t blocks,
 	cv_t const & key,
 	std::uint64_t counter,
@@ -431,9 +431,11 @@ export void hash_many_avx2_cxx(
 	std::uint8_t flags_end,
 	std::uint8_t * out
 ) {
+	auto inputs_ptr = containers::data(inputs);
+	auto num_inputs = containers::size(inputs);
 	while (num_inputs >= degree) {
 		hash8_avx2(
-			inputs,
+			inputs_ptr,
 			blocks,
 			key,
 			counter,
@@ -446,13 +448,12 @@ export void hash_many_avx2_cxx(
 		if (increment_counter) {
 			counter += degree;
 		}
-		inputs += degree;
+		inputs_ptr += degree;
 		num_inputs -= degree;
 		out = &out[degree * output_length];
 	}
 	hash_many_sse41_cxx(
-		inputs,
-		num_inputs,
+		containers::span(inputs_ptr, num_inputs),
 		blocks,
 		key,
 		counter,

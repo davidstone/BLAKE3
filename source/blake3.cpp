@@ -305,18 +305,15 @@ inline std::size_t compress_chunks_parallel(
 	std::uint8_t flags,
 	std::uint8_t * out
 ) {
-	std::uint8_t const * chunks_array[max_simd_degree];
-	std::size_t input_position = 0;
-	std::size_t chunks_array_len = 0;
-	while (std::size_t(input_len) - input_position >= chunk_length) {
-		chunks_array[chunks_array_len] = &input[input_position];
-		input_position += chunk_length;
-		chunks_array_len += 1;
-	}
+	auto const chunks_array_len = input_len / bounded::constant<chunk_length>;
+	auto const input_position = chunks_array_len * bounded::constant<chunk_length>;
+	auto const chunks_array = containers::make_static_vector(containers::indexed_generate_n(
+		chunks_array_len,
+		[&](auto const index) { return &input[index * chunk_length]; }
+	));
 
 	hash_many(
 		chunks_array,
-		chunks_array_len,
 		chunk_length / block_length,
 		key,
 		chunk_counter,
@@ -333,12 +330,12 @@ inline std::size_t compress_chunks_parallel(
 		std::uint64_t counter = chunk_counter + static_cast<std::uint64_t>(chunks_array_len);
 		auto chunk = chunk_state(key, flags);
 		chunk.chunk_counter = counter;
-		chunk.update(&input[input_position], std::size_t(input_len) - input_position);
+		chunk.update(&input[std::size_t(input_position)], std::size_t(input_len - input_position));
 		output_t output = chunk.output();
-		output.chaining_value(&out[chunks_array_len * output_length]);
-		return chunks_array_len + 1;
+		output.chaining_value(&out[std::size_t(chunks_array_len) * output_length]);
+		return std::size_t(chunks_array_len) + 1;
 	} else {
-		return chunks_array_len;
+		return std::size_t(chunks_array_len);
 	}
 }
 
@@ -354,17 +351,14 @@ inline std::size_t compress_parents_parallel(
 	std::uint8_t flags,
 	std::uint8_t * out
 ) {
-	std::uint8_t const * parents_array[max_simd_degree_or_2];
-	std::size_t parents_array_len = 0;
-	while (std::size_t(num_chaining_values) - (2 * parents_array_len) >= 2) {
-		parents_array[parents_array_len] =
-			&child_chaining_values[2 * parents_array_len * output_length];
-		parents_array_len += 1;
-	}
+	auto const parents_array_len = num_chaining_values / 2_bi;
+	auto const parents_array = containers::make_static_vector(containers::indexed_generate_n(
+		parents_array_len,
+		[&](auto const index) { return &child_chaining_values[2 * std::size_t(index) * output_length]; }
+	));
 
 	hash_many(
 		parents_array,
-		parents_array_len,
 		1,
 		key,
 		0, // Parents always use counter 0.
@@ -376,15 +370,15 @@ inline std::size_t compress_parents_parallel(
 	);
 
 	// If there's an odd child left over, it becomes an output.
-	if (num_chaining_values > 2 * parents_array_len) {
+	if (num_chaining_values > 2_bi * parents_array_len) {
 		std::memcpy(
-			&out[parents_array_len * output_length],
-			&child_chaining_values[2 * parents_array_len * output_length],
+			&out[std::size_t(parents_array_len) * output_length],
+			&child_chaining_values[2 * std::size_t(parents_array_len) * output_length],
 			output_length
 		);
-		return parents_array_len + 1;
+		return std::size_t(parents_array_len) + 1;
 	} else {
-		return parents_array_len;
+		return std::size_t(parents_array_len);
 	}
 }
 

@@ -619,8 +619,7 @@ void hash_one_sse41(
 }
 
 export void hash_many_sse41_cxx(
-	std::uint8_t const * const * inputs,
-	std::size_t num_inputs,
+	containers::span<std::uint8_t const * const> const inputs,
 	std::size_t blocks,
 	cv_t const & key,
 	std::uint64_t counter,
@@ -630,9 +629,11 @@ export void hash_many_sse41_cxx(
 	std::uint8_t flags_end,
 	std::uint8_t * out
 ) {
+	auto inputs_ptr = containers::data(inputs);
+	auto num_inputs = std::size_t(containers::size(inputs));
 	while (num_inputs >= degree) {
 		hash4_sse41(
-			inputs,
+			inputs_ptr,
 			blocks,
 			key,
 			counter,
@@ -645,16 +646,16 @@ export void hash_many_sse41_cxx(
 		if (increment_counter) {
 			counter += degree;
 		}
-		inputs += degree;
+		inputs_ptr += degree;
 		num_inputs -= degree;
 		out = &out[degree * output_length];
 	}
 	while (num_inputs > 0) {
-		hash_one_sse41(inputs[0], blocks, key, counter, flags, flags_start, flags_end, out);
+		hash_one_sse41(inputs_ptr[0], blocks, key, counter, flags, flags_start, flags_end, out);
 		if (increment_counter) {
 			counter += 1;
 		}
-		inputs += 1;
+		inputs_ptr += 1;
 		num_inputs -= 1;
 		out = &out[output_length];
 	}

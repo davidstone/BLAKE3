@@ -52,8 +52,7 @@ constexpr auto xof_many_avx512 = xof_many_avx512_cxx;
 #endif
 
 export auto hash_many(
-	std::uint8_t const * const * inputs,
-	std::size_t num_inputs,
+	containers::span<std::uint8_t const * const> const inputs,
 	std::size_t blocks,
 	cv_t const & key,
 	std::uint64_t counter,
@@ -66,7 +65,6 @@ export auto hash_many(
 	auto call = [&](auto const function) {
 		function(
 			inputs,
-			num_inputs,
 			blocks,
 			key,
 			counter,

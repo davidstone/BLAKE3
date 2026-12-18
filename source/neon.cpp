@@ -14,6 +14,7 @@ import blake3.constants;
 import blake3.portable;
 import blake3.util;
 
+import containers;
 import std_module;
 
 namespace blake3 {
@@ -402,8 +403,7 @@ inline void hash_one_neon(
 }
 
 export void hash_many_neon(
-	std::uint8_t const * const * inputs,
-	std::size_t num_inputs,
+	containers::span<std::uint8_t const * const> const inputs,
 	std::size_t blocks,
 	cv_t const & key,
 	std::uint64_t counter,
@@ -413,9 +413,11 @@ export void hash_many_neon(
 	std::uint8_t flags_end,
 	std::uint8_t * out
 ) {
+	auto inputs_ptr = containers::data(inputs);
+	auto num_inputs = std::size_t(containers::size(inputs));
 	while (num_inputs >= 4) {
 		hash4_neon(
-			inputs,
+			inputs_ptr,
 			blocks,
 			key,
 			counter,
@@ -428,17 +430,17 @@ export void hash_many_neon(
 		if (increment_counter) {
 			counter += 4;
 		}
-		inputs += 4;
+		inputs_ptr += 4;
 		num_inputs -= 4;
 		out = &out[4 * output_length];
 	}
 	while (num_inputs > 0) {
-		hash_one_neon(inputs[0], blocks, key, counter, flags, flags_start, flags_end, out);
+		hash_one_neon(*inputs_ptr, blocks, key, counter, flags, flags_start, flags_end, out);
 		if (increment_counter) {
-			counter += 1;
+			++counter;
 		}
-		inputs += 1;
-		num_inputs -= 1;
+		++inputs_ptr;
+		--num_inputs;
 		out = &out[output_length];
 	}
 }

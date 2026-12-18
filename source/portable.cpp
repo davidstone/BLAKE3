@@ -149,8 +149,7 @@ inline void hash_one_portable(
 }
 
 export auto hash_many_portable(
-	std::uint8_t const * const * const inputs,
-	std::size_t const num_inputs,
+	containers::span<std::uint8_t const * const> const inputs,
 	std::size_t const blocks,
 	cv_t const & key,
 	std::uint64_t const counter,
@@ -160,16 +159,16 @@ export auto hash_many_portable(
 	std::uint8_t const flags_end,
 	std::uint8_t * const out
 ) -> void {
-	for (auto const n : containers::integer_range(num_inputs)) {
+	for (auto const n : containers::integer_range(containers::size(inputs))) {
 		hash_one_portable(
 			inputs[n],
 			blocks,
 			key,
-			counter + (increment_counter ? n : 0),
+			counter + std::size_t(increment_counter ? n : 0_bi),
 			flags,
 			flags_start,
 			flags_end,
-			out + n * output_length
+			out + n * bounded::constant<output_length>
 		);
 	}
 }

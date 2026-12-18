@@ -298,8 +298,7 @@ auto many_inputs(
 		auto out = containers::array<std::uint8_t, max_simd_degree * bounded::constant<blake3::output_length>>();
 		auto const key = blake3::cv_t({});
 		function(
-			containers::data(input_pointers),
-			std::size_t(degree),
+			input_pointers,
 			std::size_t(input_len / bounded::constant<blake3::block_length>),
 			key,
 			0,

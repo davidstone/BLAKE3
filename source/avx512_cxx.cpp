@@ -1651,8 +1651,7 @@ void hash_one_avx512(
 }
 
 export void hash_many_avx512_cxx(
-	std::uint8_t const * const * inputs,
-	std::size_t num_inputs,
+	containers::span<std::uint8_t const * const> const inputs,
 	std::size_t blocks,
 	cv_t const & key,
 	std::uint64_t counter,
@@ -1662,9 +1661,11 @@ export void hash_many_avx512_cxx(
 	std::uint8_t flags_end,
 	std::uint8_t * out
 ) {
+	auto inputs_ptr = containers::data(inputs);
+	auto num_inputs = std::size_t(containers::size(inputs));
 	while (num_inputs >= 16) {
 		hash16_avx512(
-			inputs,
+			inputs_ptr,
 			blocks,
 			key,
 			counter,
@@ -1677,13 +1678,13 @@ export void hash_many_avx512_cxx(
 		if (increment_counter) {
 			counter += 16;
 		}
-		inputs += 16;
+		inputs_ptr += 16;
 		num_inputs -= 16;
 		out = &out[16 * output_length];
 	}
 	while (num_inputs >= 8) {
 		hash8_avx512(
-			inputs,
+			inputs_ptr,
 			blocks,
 			key,
 			counter,
@@ -1696,13 +1697,13 @@ export void hash_many_avx512_cxx(
 		if (increment_counter) {
 			counter += 8;
 		}
-		inputs += 8;
+		inputs_ptr += 8;
 		num_inputs -= 8;
 		out = &out[8 * output_length];
 	}
 	while (num_inputs >= 4) {
 		hash4_avx512(
-			inputs,
+			inputs_ptr,
 			blocks,
 			key,
 			counter,
@@ -1715,16 +1716,16 @@ export void hash_many_avx512_cxx(
 		if (increment_counter) {
 			counter += 4;
 		}
-		inputs += 4;
+		inputs_ptr += 4;
 		num_inputs -= 4;
 		out = &out[4 * output_length];
 	}
 	while (num_inputs > 0) {
-		hash_one_avx512(inputs[0], blocks, key, counter, flags, flags_start, flags_end, out);
+		hash_one_avx512(*inputs_ptr, blocks, key, counter, flags, flags_start, flags_end, out);
 		if (increment_counter) {
 			counter += 1;
 		}
-		inputs += 1;
+		inputs_ptr += 1;
 		num_inputs -= 1;
 		out = &out[output_length];
 	}

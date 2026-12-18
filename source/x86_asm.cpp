@@ -124,8 +124,7 @@ export module blake3.x86_asm;
 namespace blake3 {
 
 export inline auto hash_many_sse2_asm(
-	std::uint8_t const * const * inputs,
-	std::size_t num_inputs,
+	containers::span<std::uint8_t const * const> const inputs,
 	std::size_t blocks,
 	cv_t const & key,
 	std::uint64_t counter,
@@ -136,8 +135,8 @@ export inline auto hash_many_sse2_asm(
 	std::uint8_t * out
 ) -> void {
 	::blake3_hash_many_sse2_asm(
-		inputs,
-		num_inputs,
+		containers::data(inputs),
+		std::size_t(containers::size(inputs)),
 		blocks,
 		containers::data(key),
 		counter,
@@ -149,8 +148,7 @@ export inline auto hash_many_sse2_asm(
 	);
 }
 export inline auto hash_many_sse41_asm(
-	std::uint8_t const * const * inputs,
-	std::size_t num_inputs,
+	containers::span<std::uint8_t const * const> const inputs,
 	std::size_t blocks,
 	cv_t const & key,
 	std::uint64_t counter,
@@ -161,8 +159,8 @@ export inline auto hash_many_sse41_asm(
 	std::uint8_t * out
 ) -> void {
 	::blake3_hash_many_sse41_asm(
-		inputs,
-		num_inputs,
+		containers::data(inputs),
+		std::size_t(containers::size(inputs)),
 		blocks,
 		containers::data(key),
 		counter,
@@ -174,8 +172,7 @@ export inline auto hash_many_sse41_asm(
 	);
 }
 export inline auto hash_many_avx2_asm(
-	std::uint8_t const * const * inputs,
-	std::size_t num_inputs,
+	containers::span<std::uint8_t const * const> const inputs,
 	std::size_t blocks,
 	cv_t const & key,
 	std::uint64_t counter,
@@ -186,8 +183,8 @@ export inline auto hash_many_avx2_asm(
 	std::uint8_t * out
 ) -> void {
 	::blake3_hash_many_avx2_asm(
-		inputs,
-		num_inputs,
+		containers::data(inputs),
+		std::size_t(containers::size(inputs)),
 		blocks,
 		containers::data(key),
 		counter,
@@ -199,8 +196,7 @@ export inline auto hash_many_avx2_asm(
 	);
 }
 export inline auto hash_many_avx512_asm(
-	std::uint8_t const * const * inputs,
-	std::size_t num_inputs,
+	containers::span<std::uint8_t const * const> const inputs,
 	std::size_t blocks,
 	cv_t const & key,
 	std::uint64_t counter,
@@ -211,8 +207,8 @@ export inline auto hash_many_avx512_asm(
 	std::uint8_t * out
 ) -> void {
 	::blake3_hash_many_avx512_asm(
-		inputs,
-		num_inputs,
+		containers::data(inputs),
+		std::size_t(containers::size(inputs)),
 		blocks,
 		containers::data(key),
 		counter,
