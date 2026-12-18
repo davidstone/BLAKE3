@@ -760,14 +760,10 @@ private:
 		// Because we might need to break up the input to form powers of 2, or to
 		// evenly divide what we already have, this part runs in a loop.
 		while (input_len > chunk_length) {
-			auto subtree_len = std::size_t(round_down_to_power_of_2(input_len));
 			std::uint64_t count_so_far = self.chunk.chunk_counter * chunk_length;
-			// Shrink the subtree_len until it evenly divides the count so far. We know
+			// Shrink the subtree_len so it evenly divides the count so far. We know
 			// that subtree_len itself is a power of 2, so we can use a bitmasking
-			// trick instead of an actual remainder operation. (Note that if the caller
-			// consistently passes power-of-2 inputs of the same size, as is hopefully
-			// typical, this loop condition will always fail, and subtree_len will
-			// always be the full length of the input.)
+			// trick instead of an actual remainder operation.
 			//
 			// An aside: We don't have to shrink subtree_len quite this much. For
 			// example, if count_so_far is 1, we could pass 2 chunks to
@@ -777,9 +773,10 @@ private:
 			// stuck always hashing 2 chunks. The total number of chunks will remain
 			// odd, and we'll never graduate to higher degrees of parallelism. See
 			// https://github.com/BLAKE3-team/BLAKE3/issues/69.
-			while (((static_cast<std::uint64_t>(subtree_len - 1)) & count_so_far) != 0) {
-				subtree_len /= 2;
-			}
+			auto const subtree_len = 1UZ << bounded::min(
+				std::bit_width(input_len | 1) - 1,
+				std::countr_zero(count_so_far)
+			);
 			// The shrunken subtree_len might now be 1 chunk long. If so, hash that one
 			// chunk by itself. Otherwise, compress the subtree into a pair of CVs.
 			std::uint64_t subtree_chunks = subtree_len / chunk_length;
