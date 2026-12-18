@@ -583,11 +583,11 @@ void load_counters4(
 	__m128i * out_lo,
 	__m128i * out_hi
 ) {
-	int64_t mask = increment_counter ? ~0 : 0;
+	std::int64_t mask = increment_counter ? ~0 : 0;
 	__m256i mask_vec = _mm256_set1_epi64x(mask);
 	__m256i deltas = _mm256_setr_epi64x(0, 1, 2, 3);
 	deltas = _mm256_and_si256(mask_vec, deltas);
-	__m256i counters = _mm256_add_epi64(_mm256_set1_epi64x(static_cast<int64_t>(counter)), deltas);
+	__m256i counters = _mm256_add_epi64(_mm256_set1_epi64x(static_cast<std::int64_t>(counter)), deltas);
 	*out_lo = _mm256_cvtepi64_epi32(counters);
 	*out_hi = _mm256_cvtepi64_epi32(_mm256_srli_epi64(counters, 32));
 }
@@ -949,11 +949,11 @@ void load_counters8(
 	__m256i * out_lo,
 	__m256i * out_hi
 ) {
-	int64_t mask = (increment_counter ? ~0 : 0);
+	std::int64_t mask = (increment_counter ? ~0 : 0);
 	__m512i mask_vec = _mm512_set1_epi64(mask);
 	__m512i deltas = _mm512_setr_epi64(0, 1, 2, 3, 4, 5, 6, 7);
 	deltas = _mm512_and_si512(mask_vec, deltas);
-	__m512i counters = _mm512_add_epi64(_mm512_set1_epi64(static_cast<int64_t>(counter)), deltas);
+	__m512i counters = _mm512_add_epi64(_mm512_set1_epi64(static_cast<std::int64_t>(counter)), deltas);
 	*out_lo = _mm512_cvtepi64_epi32(counters);
 	*out_hi = _mm512_cvtepi64_epi32(_mm512_srli_epi64(counters, 32));
 }
