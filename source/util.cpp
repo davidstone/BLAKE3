@@ -3,6 +3,7 @@ export module blake3.util;
 import blake3.constants;
 
 import bounded;
+import containers;
 import std_module;
 
 using namespace bounded::literal;
@@ -34,15 +35,10 @@ export inline auto store32(void * dst, std::uint32_t w) -> void {
 	p[3] = static_cast<std::uint8_t>(w >> 24);
 }
 
-export inline auto store_cv_words(std::uint8_t bytes_out[32], cv_t const & cv) -> void {
-	store32(&bytes_out[0 * 4], cv[0_bi]);
-	store32(&bytes_out[1 * 4], cv[1_bi]);
-	store32(&bytes_out[2 * 4], cv[2_bi]);
-	store32(&bytes_out[3 * 4], cv[3_bi]);
-	store32(&bytes_out[4 * 4], cv[4_bi]);
-	store32(&bytes_out[5 * 4], cv[5_bi]);
-	store32(&bytes_out[6 * 4], cv[6_bi]);
-	store32(&bytes_out[7 * 4], cv[7_bi]);
+export inline auto store_cv_words(std::uint8_t * __restrict bytes_out, cv_t const & cv) -> void {
+	for (auto const n : containers::integer_range(8_bi)) {
+		store32(bytes_out + 4_bi * n, cv[n]);
+	}
 }
 
 } // namespace blake3
