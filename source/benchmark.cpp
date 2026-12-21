@@ -9,6 +9,7 @@ export module blake3.benchmark;
 import blake3.blake3;
 import blake3.constants;
 import blake3.portable;
+import blake3.simd_degree;
 import blake3.x86_asm;
 
 import bounded;
@@ -73,8 +74,7 @@ constexpr auto supported(isa const kind) -> bool {
 	}
 }
 
-using simd_degree_t = bounded::integer<1, 16>;
-constexpr auto simd_degree(isa const kind) -> simd_degree_t {
+constexpr auto simd_degree(isa const kind) -> blake3::simd_degree_t {
 	switch (kind) {
 		case isa::portable:
 			return 1_bi;
@@ -87,7 +87,7 @@ constexpr auto simd_degree(isa const kind) -> simd_degree_t {
 			return 16_bi;
 	}
 }
-constexpr auto max_simd_degree = numeric_traits::max_value<simd_degree_t>;
+constexpr auto max_simd_degree = numeric_traits::max_value<blake3::simd_degree_t>;
 
 constexpr auto compress_in_place_kernel(
 	isa const kind
