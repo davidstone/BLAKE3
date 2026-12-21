@@ -6,7 +6,6 @@ export module blake3.test;
 
 import blake3.blake3;
 import blake3.constants;
-import blake3.get_cpu_features;
 
 import bounded;
 import containers;
@@ -57,42 +56,6 @@ auto finalize_to_hex(blake3::hasher const & hasher, input_length_t const length)
 	));
 }
 
-// Run the test with every subset of the CPU features available on this machine
-auto for_each_cpu_feature(auto const function) -> void {
-	static auto const supported = blake3::get_cpu_features();
-	for (auto const sse2 : {false, true}) {
-		if (!supported.sse2 and sse2) {
-			continue;
-		}
-		CAPTURE(sse2);
-		for (auto const sse41 : {false, true}) {
-			if (!supported.sse41 and sse41) {
-				continue;
-			}
-			CAPTURE(sse41);
-			for (auto const avx2 : {false, true}) {
-				if (!supported.avx2 and avx2) {
-					continue;
-				}
-				CAPTURE(avx2);
-				for (auto const avx512 : {false, true}) {
-					if (!supported.avx512 and avx512) {
-						continue;
-					}
-					CAPTURE(avx512);
-					blake3::set_cpu_feature_for_tests(blake3::cpu_features{
-						.sse2 = sse2,
-						.sse41 = sse41,
-						.avx2 = avx2,
-						.avx512 = avx512,
-					});
-					function();
-				}
-			}
-		}
-	}
-}
-
 auto check_mode(char const * const mode, auto const make_hasher) -> void {
 	auto const vectors = nlohmann::json::parse(
 		std::ifstream(BLAKE3_TEST_VECTORS_PATH)
@@ -103,6 +66,7 @@ auto check_mode(char const * const mode, auto const make_hasher) -> void {
 		auto const input_len = bounded::check_in_range<input_length_t>(
 			test_case.at("input_len").get<std::size_t>()
 		);
+		CAPTURE(input_len);
 		auto const input = make_test_input(input_len);
 		auto const expected_xof = containers::string_view(
 			test_case.at(mode).get<std::string_view>()
@@ -110,13 +74,10 @@ auto check_mode(char const * const mode, auto const make_hasher) -> void {
 		auto const expected = containers::string_view(
 			containers::take(expected_xof, 2_bi * bounded::constant<blake3::output_length>)
 		);
-		for_each_cpu_feature([&] {
-			CAPTURE(input_len);
-			auto hasher = make_hasher(vectors);
-			hasher.update(input);
-			CHECK(finalize_to_hex(hasher, bounded::constant<blake3::output_length>) == expected);
-			CHECK(finalize_to_hex(hasher, containers::size(expected_xof) / 2_bi) == expected_xof);
-		});
+		auto hasher = make_hasher(vectors);
+		hasher.update(input);
+		CHECK(finalize_to_hex(hasher, bounded::constant<blake3::output_length>) == expected);
+		CHECK(finalize_to_hex(hasher, containers::size(expected_xof) / 2_bi) == expected_xof);
 	}
 }
 

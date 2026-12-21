@@ -10,7 +10,6 @@ import blake3.blake3;
 import blake3.constants;
 import blake3.portable;
 import blake3.simd_degree;
-import blake3.x86_asm;
 
 import bounded;
 import containers;
@@ -19,112 +18,6 @@ import std_module;
 
 using namespace bounded::literal;
 using namespace containers::string_literals;
-
-using compress_in_place_function = decltype(blake3::compress_in_place_portable);
-using compress_xof_function = decltype(blake3::compress_xof_portable);
-using hash_many_function = decltype(blake3::hash_many_portable);
-
-constexpr auto kib = 1024_bi;
-
-enum class isa {
-	portable,
-	sse2_asm,
-	sse41_asm,
-	avx2_asm,
-	avx512_asm,
-};
-
-template<>
-constexpr auto numeric_traits::min_value<isa> = isa::portable;
-
-template<>
-constexpr auto numeric_traits::max_value<isa> = isa::avx512_asm;
-
-constexpr auto to_string(isa const kind) -> containers::string_view {
-	switch (kind) {
-		case isa::portable: return "portable"_sv;
-		case isa::sse2_asm: return "sse2_asm"_sv;
-		case isa::sse41_asm: return "sse41_asm"_sv;
-		case isa::avx2_asm: return "avx2_asm"_sv;
-		case isa::avx512_asm: return "avx512_asm"_sv;
-	}
-}
-
-template<>
-struct std::formatter<isa> : private std::formatter<containers::string_view> {
-	constexpr auto parse(std::format_parse_context & context) {
-		return context.begin();
-	}
-
-	constexpr auto format(isa const value, auto & context) const {
-		return std::formatter<containers::string_view>::format(
-			to_string(value),
-			context
-		);
-	}
-};
-
-constexpr auto supported(isa const kind) -> bool {
-	switch (kind) {
-		case isa::portable: return true;
-		case isa::sse2_asm: return __builtin_cpu_supports("sse2");
-		case isa::sse41_asm: return __builtin_cpu_supports("sse4.1");
-		case isa::avx2_asm: return __builtin_cpu_supports("avx2");
-		case isa::avx512_asm: return __builtin_cpu_supports("avx512f") and __builtin_cpu_supports("avx512vl");
-	}
-}
-
-constexpr auto simd_degree(isa const kind) -> blake3::simd_degree_t {
-	switch (kind) {
-		case isa::portable:
-			return 1_bi;
-		case isa::sse2_asm:
-		case isa::sse41_asm:
-			return 4_bi;
-		case isa::avx2_asm:
-			return 8_bi;
-		case isa::avx512_asm:
-			return 16_bi;
-	}
-}
-constexpr auto max_simd_degree = numeric_traits::max_value<blake3::simd_degree_t>;
-
-constexpr auto compress_in_place_kernel(
-	isa const kind
-) -> compress_in_place_function * {
-	switch (kind) {
-		case isa::portable: return blake3::compress_in_place_portable;
-		case isa::sse2_asm: return blake3::compress_in_place_sse2_asm;
-		case isa::sse41_asm: return blake3::compress_in_place_sse41_asm;
-		case isa::avx2_asm: return nullptr;
-		case isa::avx512_asm: return blake3::compress_in_place_avx512_asm;
-	}
-}
-
-constexpr auto compress_xof_kernel(
-	isa const kind
-) -> compress_xof_function * {
-	switch (kind) {
-		case isa::portable: return blake3::compress_xof_portable;
-		case isa::sse2_asm: return blake3::compress_xof_sse2_asm;
-		case isa::sse41_asm: return blake3::compress_xof_sse41_asm;
-		case isa::avx2_asm: return nullptr;
-		case isa::avx512_asm: return blake3::compress_xof_avx512_asm;
-	}
-}
-	
-
-constexpr auto hash_many_kernel(
-	isa const kind
-) -> hash_many_function * {
-	switch (kind) {
-		case isa::portable: return blake3::hash_many_portable;
-		case isa::sse2_asm: return blake3::hash_many_sse2_asm;
-		case isa::sse41_asm: return blake3::hash_many_sse41_asm;
-		case isa::avx2_asm: return blake3::hash_many_avx2_asm;
-		case isa::avx512_asm: return blake3::hash_many_avx512_asm;
-	}
-}
 
 using input_length_t = bounded::integer<64, 1024>;
 
@@ -164,7 +57,7 @@ struct random_input {
 	}
 
 private:
-	static constexpr auto max_page_size = 256_bi * kib;
+	static constexpr auto max_page_size = 256_bi * 1024_bi;
 	using page_size_t = bounded::integer<1, bounded::normalize<max_page_size>>;
 	static auto page_size() -> page_size_t {
 		static auto const result = bounded::check_in_range<page_size_t>(
@@ -184,52 +77,31 @@ private:
 
 auto set_bytes_per_iteration(
 	benchmark::State & state,
-	bounded::integer<64, 1024 * 1024 * bounded::normalize<max_simd_degree>> const bytes
+bounded::integer<64, bounded::normalize<blake3::simd_degree * 1024_bi * 1024_bi>> const bytes
 ) -> void {
 	state.SetBytesProcessed(state.iterations() * std::int64_t(bytes));
 }
 
-template<typename Function>
-auto skipped(benchmark::State & state, isa const kind, Function * const function) -> bool {
-	if (function == nullptr) {
-		state.SkipWithMessage(std::format("no {} kernel in this build", kind));
-		return true;
-	}
-	if (not supported(kind)) {
-		state.SkipWithMessage(std::format("CPU does not support {}", kind));
-		return true;
-	}
-	return false;
-}
-
-void bench_single_compression(benchmark::State & state, isa const kind) {
-	auto const function = compress_in_place_kernel(kind);
-	if (skipped(state, kind, function)) {
-		return;
-	}
+void bench_single_compression(benchmark::State & state) {
 	constexpr auto length = static_cast<std::uint8_t>(blake3::block_length);
 	auto cv = blake3::cv_t{1, 1, 1, 1, 1, 1, 1, 1};
 	auto input = random_input(bounded::constant<blake3::block_length>, 0);
 	auto const block = input.get().data();
 	for (auto _ : state) {
-		function(cv, reinterpret_cast<std::uint8_t const *>(block), length, 0, 0);
+		blake3::compress_in_place(cv, reinterpret_cast<std::uint8_t const *>(block), length, 0, 0);
 		benchmark::DoNotOptimize(cv);
 	}
 	set_bytes_per_iteration(state, bounded::constant<blake3::block_length>);
 }
 
-void bench_single_compression_xof(benchmark::State & state, isa const kind) {
-	auto const function = compress_xof_kernel(kind);
-	if (skipped(state, kind, function)) {
-		return;
-	}
+void bench_single_compression_xof(benchmark::State & state) {
 	constexpr auto length = static_cast<std::uint8_t>(blake3::block_length);
 	auto const cv = blake3::cv_t{1, 1, 1, 1, 1, 1, 1, 1};
 	auto input = random_input(bounded::constant<blake3::block_length>, 0);
 	auto const block = input.get().data();
 	auto out = containers::array<std::uint8_t, bounded::constant<blake3::block_length>>();
 	for (auto _ : state) {
-		function(cv, reinterpret_cast<std::uint8_t const *>(block), length, 0, 0, out.data());
+		blake3::compress_xof(cv, reinterpret_cast<std::uint8_t const *>(block), length, 0, 0, out.data());
 		benchmark::DoNotOptimize(out);
 	}
 	set_bytes_per_iteration(state, bounded::constant<blake3::block_length>);
@@ -237,17 +109,11 @@ void bench_single_compression_xof(benchmark::State & state, isa const kind) {
 	
 auto many_inputs(
 	benchmark::State & state,
-	isa const kind,
 	input_length_t const input_len,
 	bool const increment_counter
 ) -> void {
-	auto const function = hash_many_kernel(kind);
-	if (skipped(state, kind, function)) {
-		return;
-	}
-	auto const degree = simd_degree(kind);
 	auto inputs = containers::make_static_vector(containers::indexed_generate_n(
-		degree,
+		blake3::simd_degree,
 		[&](auto const index) { return random_input(input_len, std::size_t(index)); }
 	));
 	for (auto _ : state) {
@@ -256,9 +122,9 @@ auto many_inputs(
 				return reinterpret_cast<std::uint8_t const *>(containers::data(input.get()));
 			})
 		);
-		auto out = containers::array<std::uint8_t, max_simd_degree * bounded::constant<blake3::output_length>>();
+		auto out = containers::array<std::uint8_t, blake3::simd_degree * bounded::constant<blake3::output_length>>();
 		auto const key = blake3::cv_t({});
-		function(
+		blake3::hash_many(
 			input_pointers,
 			input_len / bounded::constant<blake3::block_length>,
 			key,
@@ -271,15 +137,15 @@ auto many_inputs(
 		);
 		benchmark::DoNotOptimize(out);
 	}
-	set_bytes_per_iteration(state, degree * input_len);
+	set_bytes_per_iteration(state, blake3::simd_degree * input_len);
 }
 
-void bench_many_chunks(benchmark::State & state, isa const kind) {
-	many_inputs(state, kind, bounded::constant<blake3::chunk_length>, true);
+void bench_many_chunks(benchmark::State & state) {
+	many_inputs(state, bounded::constant<blake3::chunk_length>, true);
 }
 
-void bench_many_parents(benchmark::State & state, isa const kind) {
-	many_inputs(state, kind, bounded::constant<blake3::block_length>, false);
+void bench_many_parents(benchmark::State & state) {
+	many_inputs(state, bounded::constant<blake3::block_length>, false);
 }
 
 void bench_incremental(benchmark::State & state, input_length_t const length) {
@@ -309,24 +175,12 @@ void bench_two_updates(benchmark::State & state) {
 	set_bytes_per_iteration(state, length);
 }
 
-auto register_isa(containers::string_view const name, auto const function) -> void {
-	for (auto const value : containers::enum_range<isa>()) {
-		benchmark::RegisterBenchmark(
-			std::format("{}/{}", name, value),
-			function,
-			value
-		);
-	}
-}
-
-#define REGISTER_ISA(function) \
-	register_isa(containers::string_view(#function), function)
+BENCHMARK(bench_single_compression);
+BENCHMARK(bench_single_compression_xof);
+BENCHMARK(bench_many_chunks);
+BENCHMARK(bench_many_parents);
 
 auto const registered = [] {
-	REGISTER_ISA(bench_single_compression);
-	REGISTER_ISA(bench_single_compression_xof);	REGISTER_ISA(bench_many_chunks);
-	REGISTER_ISA(bench_many_parents);
-
 	benchmark::RegisterBenchmark(
 		"bench_incremental/1_block",
 		bench_incremental,

@@ -11,6 +11,14 @@ using namespace bounded::literal;
 
 namespace blake3 {
 
+constexpr auto counter_low(std::uint64_t counter) -> std::uint32_t {
+	return static_cast<std::uint32_t>(counter);
+}
+
+constexpr auto counter_high(std::uint64_t counter) -> std::uint32_t {
+	return static_cast<std::uint32_t>(counter >> 32);
+}
+
 using state_t = containers::array<std::uint32_t, 16_bi>;
 
 inline void g(
@@ -94,7 +102,7 @@ inline auto compress_pre(
 	return state;
 }
 
-export auto compress_in_place_portable(
+export auto compress_in_place(
 	cv_t & cv,
 	std::uint8_t const block[block_length],
 	std::uint8_t block_len,
@@ -107,7 +115,7 @@ export auto compress_in_place_portable(
 	}
 }
 
-export auto compress_xof_portable(
+export auto compress_xof(
 	cv_t const & cv,
 	std::uint8_t const block[block_length],
 	std::uint8_t block_len,
@@ -124,7 +132,7 @@ export auto compress_xof_portable(
 	}
 }
 
-inline void hash_one_portable(
+inline void hash_one(
 	std::uint8_t const * input,
 	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
@@ -140,14 +148,14 @@ inline void hash_one_portable(
 		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
 		}
-		compress_in_place_portable(cv, input, block_length, counter, block_flags);
+		compress_in_place(cv, input, block_length, counter, block_flags);
 		input += block_length;
 		block_flags = flags;
 	}
 	store_cv_words(out, cv);
 }
 
-export auto hash_many_portable(
+export auto hash_many(
 	containers::span<std::uint8_t const * const> const inputs,
 	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
@@ -159,7 +167,7 @@ export auto hash_many_portable(
 	std::uint8_t * const out
 ) -> void {
 	for (auto const n : containers::integer_range(containers::size(inputs))) {
-		hash_one_portable(
+		hash_one(
 			inputs[n],
 			blocks,
 			key,
@@ -169,6 +177,20 @@ export auto hash_many_portable(
 			flags_end,
 			out + n * bounded::constant<output_length>
 		);
+	}
+}
+
+export auto xof_many(
+	cv_t const & cv,
+	std::uint8_t const block[block_length],
+	std::uint8_t block_len,
+	std::uint64_t counter,
+	std::uint8_t flags,
+	std::uint8_t out[64],
+	std::size_t outblocks
+) -> void {
+	for (std::size_t i = 0; i < outblocks; ++i) {
+		compress_xof(cv, block, block_len, counter + i, flags, out + 64 * i);
 	}
 }
 

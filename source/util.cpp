@@ -10,14 +10,6 @@ using namespace bounded::literal;
 
 namespace blake3 {
 
-export constexpr auto counter_low(std::uint64_t counter) -> std::uint32_t {
-	return static_cast<std::uint32_t>(counter);
-}
-
-export constexpr auto counter_high(std::uint64_t counter) -> std::uint32_t {
-	return static_cast<std::uint32_t>(counter >> 32);
-}
-
 export inline auto load32(void const * src) -> std::uint32_t {
 	std::uint8_t const * p = static_cast<std::uint8_t const *>(src);
 	return

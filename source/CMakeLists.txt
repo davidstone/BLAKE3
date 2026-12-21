@@ -1,16 +1,11 @@
-add_subdirectory(asm)
-
 add_library(blake3 STATIC)
 target_sources(blake3 PUBLIC FILE_SET CXX_MODULES FILES
 	blake3.cpp
 	constants.cpp
-	dispatch.cpp
-	get_cpu_features.cpp
 	invoke_maybe_parallel.cpp
 	portable.cpp
 	simd_degree.cpp
 	util.cpp
-	x86_asm.cpp
 )
 
 target_link_libraries(blake3
@@ -18,7 +13,6 @@ target_link_libraries(blake3
 		containers
 		std_module
 	PRIVATE
-		blake3-asm
 		strict_defaults
 )
 

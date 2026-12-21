@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28 FATAL_ERROR)
 
-project(blake3 LANGUAGES CXX ASM)
+project(blake3 LANGUAGES CXX)
 
 enable_testing()
 

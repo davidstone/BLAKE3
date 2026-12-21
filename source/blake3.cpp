@@ -5,8 +5,8 @@ module;
 export module blake3.blake3;
 
 import blake3.constants;
-import blake3.dispatch;
 import blake3.invoke_maybe_parallel;
+import blake3.portable;
 import blake3.simd_degree;
 import blake3.util;
 
@@ -19,11 +19,9 @@ using namespace bounded::literal;
 
 namespace blake3 {
 
-constexpr auto max_simd_degree = numeric_traits::max_value<simd_degree_t>;
-
 // There are some places where we want a static size that's equal to the
-// max_simd_degree, but also at least 2.
-constexpr auto max_simd_degree_or_2 = bounded::max(max_simd_degree, 2_bi);
+// simd_degree, but also at least 2.
+constexpr auto simd_degree_or_2 = bounded::max(simd_degree, 2_bi);
 
 constexpr auto max_depth = 54;
 
@@ -286,13 +284,13 @@ struct chunk_state {
 	std::uint8_t flags;
 };
 
-// Use SIMD parallelism to hash up to max_simd_degree chunks at the same time
+// Use SIMD parallelism to hash up to simd_degree chunks at the same time
 // on a single thread. Write out the chunk chaining values and return the
 // number of chunks hashed. These chunks are never the root and never empty;
 // those cases use a different codepath.
 inline std::size_t compress_chunks_parallel(
 	std::uint8_t const * input,
-	bounded::integer<1, int(max_simd_degree) * chunk_length> const input_len,
+	bounded::integer<1, int(simd_degree) * chunk_length> const input_len,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
@@ -332,14 +330,14 @@ inline std::size_t compress_chunks_parallel(
 	}
 }
 
-// Use SIMD parallelism to hash up to max_simd_degree parents at the same time
+// Use SIMD parallelism to hash up to simd_degree parents at the same time
 // on a single thread. Write out the parent chaining values and return the
 // number of parents hashed. (If there's an odd input chaining value left over,
 // return it as an additional output.) These parents are never the root and
 // never empty; those cases use a different codepath.
 inline std::size_t compress_parents_parallel(
 	std::uint8_t const * child_chaining_values,
-	bounded::integer<2, bounded::normalize<2_bi * max_simd_degree_or_2>> const num_chaining_values,
+	bounded::integer<2, bounded::normalize<2_bi * simd_degree_or_2>> const num_chaining_values,
 	cv_t const & key,
 	std::uint8_t flags,
 	std::uint8_t * out
@@ -377,7 +375,7 @@ inline std::size_t compress_parents_parallel(
 
 // The wide helper function returns (writes out) an array of chaining values
 // and returns the length of that array. The number of chaining values returned
-// is the dynamically detected SIMD degree, at most max_simd_degree. Or fewer,
+// is the dynamically detected SIMD degree, at most simd_degree. Or fewer,
 // if the input is shorter than that many chunks. The reason for maintaining a
 // wide array of chaining values going back up the tree, is to allow the
 // implementation to hash as many parents in parallel as possible.
@@ -405,10 +403,10 @@ std::size_t compress_subtree_wide(
 	// when it is 1. If this implementation adds multi-threading in the future,
 	// this gives us the option of multi-threading even the 2-chunk case, which
 	// can help performance on smaller platforms.
-	if (input_len <= simd_degree() * bounded::constant<chunk_length>) {
+	if (input_len <= simd_degree * bounded::constant<chunk_length>) {
 		return compress_chunks_parallel(
 			input,
-			bounded::decrease_max<int(max_simd_degree) * chunk_length>(input_len),
+			bounded::decrease_max<int(simd_degree) * chunk_length>(input_len),
 			key,
 			chunk_counter,
 			flags,
@@ -426,19 +424,18 @@ std::size_t compress_subtree_wide(
 	std::uint64_t right_chunk_counter =
 		chunk_counter + static_cast<std::uint64_t>(left_input_len / bounded::constant<chunk_length>);
 
-	// Make space for the child outputs. Here we use max_simd_degree_or_2 to
+	// Make space for the child outputs. Here we use simd_degree_or_2 to
 	// account for the special case of returning 2 outputs when the SIMD degree
 	// is 1.
-	std::uint8_t cv_array[2 * std::size_t(max_simd_degree_or_2) * output_length];
-	auto const base_degree = simd_degree();
+	std::uint8_t cv_array[2 * std::size_t(simd_degree_or_2) * output_length];
 	// The special case: We always use a degree of at least two, to make
 	// sure there are two outputs. Except, as noted above, at the chunk
 	// level, where we allow degree=1. (Note that the 1-chunk-input case is
 	// a different codepath.)
 	auto const degree = BOUNDED_CONDITIONAL(
-		left_input_len > chunk_length && base_degree == 1_bi,
+		left_input_len > chunk_length && simd_degree == 1_bi,
 		2_bi,
-		base_degree
+		simd_degree
 	);
 	std::uint8_t * right_cvs = &cv_array[degree * output_length];
 
@@ -482,7 +479,7 @@ std::size_t compress_subtree_wide(
 	auto const num_chaining_values = bounded::assume_in_range(
 		left_n + right_n,
 		2_bi,
-		max_simd_degree_or_2 * 2_bi
+		simd_degree_or_2 * 2_bi
 	);
 	return compress_parents_parallel(cv_array, num_chaining_values, key, flags, out);
 }
@@ -506,23 +503,23 @@ inline void compress_subtree_to_parent_node(
 	std::uint8_t out[2 * output_length],
 	bool use_tbb
 ) {
-	std::uint8_t cv_array[std::size_t(max_simd_degree_or_2) * output_length];
-	using num_cvs_t = bounded::integer<0, bounded::normalize<max_simd_degree_or_2>>;
+	std::uint8_t cv_array[std::size_t(simd_degree_or_2) * output_length];
+	using num_cvs_t = bounded::integer<0, bounded::normalize<simd_degree_or_2>>;
 	auto num_cvs = bounded::assume_in_range<num_cvs_t>(
 		compress_subtree_wide(input, input_len, key, chunk_counter, flags, cv_array, use_tbb)
 	);
-	// The following loop never executes when max_simd_degree_or_2 is 2, because
+	// The following loop never executes when simd_degree_or_2 is 2, because
 	// as we just asserted, num_cvs will always be <=2 in that case. But GCC
 	// (particularly GCC 8.5) can't tell that it never executes, and if NDEBUG is
 	// set then it emits incorrect warnings here. We tried a few different
 	// hacks to silence these, but in the end our hacks just produced different
 	// warnings (see https://github.com/BLAKE3-team/BLAKE3/pull/380). Out of
 	// desperation, we ifdef out this entire loop when we know it's not needed.
-	if constexpr (max_simd_degree_or_2 > 2_bi) {
-		// If max_simd_degree_or_2 is greater than 2 and there's enough input,
+	if constexpr (simd_degree_or_2 > 2_bi) {
+		// If simd_degree_or_2 is greater than 2 and there's enough input,
 		// compress_subtree_wide() returns more than 2 chaining values. Condense
 		// them into 2 by forming parent nodes repeatedly.
-		std::uint8_t out_array[std::size_t(max_simd_degree_or_2) * output_length / 2];
+		std::uint8_t out_array[std::size_t(simd_degree_or_2) * output_length / 2];
 		while (num_cvs > 2) {
 			num_cvs = bounded::assume_in_range<num_cvs_t>(
 				compress_parents_parallel(cv_array, bounded::increase_min<2>(num_cvs), key, flags, out_array)
