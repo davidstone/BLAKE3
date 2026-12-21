@@ -20,7 +20,7 @@ using namespace bounded::literal;
 
 namespace blake3 {
 
-#if defined(BLAKE3_IS_X86)
+#if defined(BLAKE3_USE_ASM)
 	constexpr auto max_simd_degree = 16;
 #else
 	constexpr auto max_simd_degree = 1;

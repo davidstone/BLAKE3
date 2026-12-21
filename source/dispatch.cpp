@@ -4,13 +4,9 @@ module;
 
 export module blake3.dispatch;
 
-import blake3.avx2_cxx;
-import blake3.avx512_cxx;
 import blake3.constants;
 import blake3.get_cpu_features;
 import blake3.portable;
-import blake3.sse2_cxx;
-import blake3.sse41_cxx;
 import blake3.x86_asm;
 
 import bounded;
@@ -18,39 +14,6 @@ import containers;
 import std_module;
 
 namespace blake3 {
-
-#if defined(BLAKE3_USE_ASM)
-constexpr auto hash_many_avx512 = hash_many_avx512_asm;
-constexpr auto hash_many_avx2 = hash_many_avx2_asm;
-constexpr auto hash_many_sse41 = hash_many_sse41_asm;
-constexpr auto hash_many_sse2 = hash_many_sse2_asm;
-
-constexpr auto compress_in_place_avx512 = compress_in_place_avx512_asm;
-constexpr auto compress_in_place_sse41 = compress_in_place_sse41_asm;
-constexpr auto compress_in_place_sse2 = compress_in_place_sse2_asm;
-
-constexpr auto compress_xof_avx512 = compress_xof_avx512_asm;
-constexpr auto compress_xof_sse41 = compress_xof_sse41_asm;
-constexpr auto compress_xof_sse2 = compress_xof_sse2_asm;
-
-constexpr auto xof_many_avx512 = xof_many_avx512_asm;
-
-#elif defined(BLAKE3_IS_X86)
-constexpr auto hash_many_avx512 = hash_many_avx512_cxx;
-constexpr auto hash_many_avx2 = hash_many_avx2_cxx;
-constexpr auto hash_many_sse41 = hash_many_sse41_cxx;
-constexpr auto hash_many_sse2 = hash_many_sse2_cxx;
-
-constexpr auto compress_in_place_avx512 = compress_in_place_avx512_cxx;
-constexpr auto compress_in_place_sse41 = compress_in_place_sse41_cxx;
-constexpr auto compress_in_place_sse2 = compress_in_place_sse2_cxx;
-
-constexpr auto compress_xof_avx512 = compress_xof_avx512_cxx;
-constexpr auto compress_xof_sse41 = compress_xof_sse41_cxx;
-constexpr auto compress_xof_sse2 = compress_xof_sse2_cxx;
-
-constexpr auto xof_many_avx512 = xof_many_avx512_cxx;
-#endif
 
 export auto hash_many(
 	containers::span<std::uint8_t const * const> const inputs,
@@ -76,16 +39,16 @@ export auto hash_many(
 			out
 		);
 	};
-#if defined(BLAKE3_IS_X86)
+#if defined(BLAKE3_USE_ASM)
 	auto const features = get_cpu_features();
 	if (features.avx512) {
-		call(hash_many_avx512);
+		call(hash_many_avx512_asm);
 	} else if (features.avx2) {
-		call(hash_many_avx2);
+		call(hash_many_avx2_asm);
 	} else if (features.sse41) {
-		call(hash_many_sse41);
+		call(hash_many_sse41_asm);
 	} else if (features.sse2) {
-		call(hash_many_sse2);
+		call(hash_many_sse2_asm);
 	} else {
 		call(hash_many_portable);
 	}
@@ -104,14 +67,14 @@ export auto compress_in_place(
 	auto call = [&](auto const function) {
 		function(cv, block, block_len, counter, flags);
 	};
-#if defined(BLAKE3_IS_X86)
+#if defined(BLAKE3_USE_ASM)
 	auto const features = get_cpu_features();
 	if (features.avx512) {
-		call(compress_in_place_avx512);
+		call(compress_in_place_avx512_asm);
 	} else if (features.sse41) {
-		call(compress_in_place_sse41);
+		call(compress_in_place_sse41_asm);
 	} else if (features.sse2) {
-		call(compress_in_place_sse2);
+		call(compress_in_place_sse2_asm);
 	} else {
 		call(compress_in_place_portable);
 	}
@@ -131,14 +94,14 @@ export auto compress_xof(
 	auto call = [&](auto const function) {
 		function(cv, block, block_len, counter, flags, out);
 	};
-#if defined(BLAKE3_IS_X86)
+#if defined(BLAKE3_USE_ASM)
 	auto const features = get_cpu_features();
 	if (features.avx512) {
-		call(compress_xof_avx512);
+		call(compress_xof_avx512_asm);
 	} else if (features.sse41) {
-		call(compress_xof_sse41);
+		call(compress_xof_sse41_asm);
 	} else if (features.sse2) {
-		call(compress_xof_sse2);
+		call(compress_xof_sse2_asm);
 	} else {
 		call(compress_xof_portable);
 	}
@@ -156,14 +119,14 @@ export auto xof_many(
 	std::uint8_t out[64],
 	std::size_t outblocks
 ) -> void {
-#if defined(BLAKE3_IS_X86) and !defined(_WIN32) && !defined(__CYGWIN__)
+#if defined(BLAKE3_USE_ASM) and !defined(_WIN32) && !defined(__CYGWIN__)
 	if (outblocks == 0) {
 		// The current assembly implementation always outputs at least 1 block.
 		return;
 	}
 	auto const features = get_cpu_features();
 	if (features.avx512) {
-		xof_many_avx512(cv, block, block_len, counter, flags, out, outblocks);
+		xof_many_avx512_asm(cv, block, block_len, counter, flags, out, outblocks);
 		return;
 	}
 #endif

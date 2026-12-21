@@ -6,13 +6,9 @@ module;
 
 export module blake3.benchmark;
 
-import blake3.avx2_cxx;
-import blake3.avx512_cxx;
 import blake3.blake3;
 import blake3.constants;
 import blake3.portable;
-import blake3.sse2_cxx;
-import blake3.sse41_cxx;
 import blake3.x86_asm;
 
 import bounded;
@@ -32,32 +28,24 @@ constexpr auto kib = 1024_bi;
 enum class isa {
 	portable,
 	sse2_asm,
-	sse2_cxx,
 	sse41_asm,
-	sse41_cxx,
 	avx2_asm,
-	avx2_cxx,
 	avx512_asm,
-	avx512_cxx,
 };
 
 template<>
 constexpr auto numeric_traits::min_value<isa> = isa::portable;
 
 template<>
-constexpr auto numeric_traits::max_value<isa> = isa::avx512_cxx;
+constexpr auto numeric_traits::max_value<isa> = isa::avx512_asm;
 
 constexpr auto to_string(isa const kind) -> containers::string_view {
 	switch (kind) {
 		case isa::portable: return "portable"_sv;
 		case isa::sse2_asm: return "sse2_asm"_sv;
-		case isa::sse2_cxx: return "sse2_cxx"_sv;
 		case isa::sse41_asm: return "sse41_asm"_sv;
-		case isa::sse41_cxx: return "sse41_cxx"_sv;
 		case isa::avx2_asm: return "avx2_asm"_sv;
-		case isa::avx2_cxx: return "avx2_cxx"_sv;
 		case isa::avx512_asm: return "avx512_asm"_sv;
-		case isa::avx512_cxx: return "avx512_cxx"_sv;
 	}
 }
 
@@ -77,22 +65,11 @@ struct std::formatter<isa> : private std::formatter<containers::string_view> {
 
 constexpr auto supported(isa const kind) -> bool {
 	switch (kind) {
-		case isa::portable:
-			return true;
-		case isa::sse2_asm:
-		case isa::sse2_cxx:
-			return __builtin_cpu_supports("sse2");
-		case isa::sse41_asm:
-		case isa::sse41_cxx:
-			return __builtin_cpu_supports("sse4.1");
-		case isa::avx2_asm:
-		case isa::avx2_cxx:
-			return __builtin_cpu_supports("avx2");
-		case isa::avx512_asm:
-		case isa::avx512_cxx:
-			return
-				__builtin_cpu_supports("avx512f") and
-				__builtin_cpu_supports("avx512vl");
+		case isa::portable: return true;
+		case isa::sse2_asm: return __builtin_cpu_supports("sse2");
+		case isa::sse41_asm: return __builtin_cpu_supports("sse4.1");
+		case isa::avx2_asm: return __builtin_cpu_supports("avx2");
+		case isa::avx512_asm: return __builtin_cpu_supports("avx512f") and __builtin_cpu_supports("avx512vl");
 	}
 }
 
@@ -102,15 +79,11 @@ constexpr auto simd_degree(isa const kind) -> simd_degree_t {
 		case isa::portable:
 			return 1_bi;
 		case isa::sse2_asm:
-		case isa::sse2_cxx:
 		case isa::sse41_asm:
-		case isa::sse41_cxx:
 			return 4_bi;
 		case isa::avx2_asm:
-		case isa::avx2_cxx:
 			return 8_bi;
 		case isa::avx512_asm:
-		case isa::avx512_cxx:
 			return 16_bi;
 	}
 }
@@ -122,13 +95,9 @@ constexpr auto compress_in_place_kernel(
 	switch (kind) {
 		case isa::portable: return blake3::compress_in_place_portable;
 		case isa::sse2_asm: return blake3::compress_in_place_sse2_asm;
-		case isa::sse2_cxx: return blake3::compress_in_place_sse2_cxx;
 		case isa::sse41_asm: return blake3::compress_in_place_sse41_asm;
-		case isa::sse41_cxx: return blake3::compress_in_place_sse41_cxx;
 		case isa::avx2_asm: return nullptr;
-		case isa::avx2_cxx: return nullptr;
 		case isa::avx512_asm: return blake3::compress_in_place_avx512_asm;
-		case isa::avx512_cxx: return blake3::compress_in_place_avx512_cxx;
 	}
 }
 
@@ -138,13 +107,9 @@ constexpr auto compress_xof_kernel(
 	switch (kind) {
 		case isa::portable: return blake3::compress_xof_portable;
 		case isa::sse2_asm: return blake3::compress_xof_sse2_asm;
-		case isa::sse2_cxx: return blake3::compress_xof_sse2_cxx;
 		case isa::sse41_asm: return blake3::compress_xof_sse41_asm;
-		case isa::sse41_cxx: return blake3::compress_xof_sse41_cxx;
 		case isa::avx2_asm: return nullptr;
-		case isa::avx2_cxx: return nullptr;
 		case isa::avx512_asm: return blake3::compress_xof_avx512_asm;
-		case isa::avx512_cxx: return blake3::compress_xof_avx512_cxx;
 	}
 }
 	
@@ -155,13 +120,9 @@ constexpr auto hash_many_kernel(
 	switch (kind) {
 		case isa::portable: return blake3::hash_many_portable;
 		case isa::sse2_asm: return blake3::hash_many_sse2_asm;
-		case isa::sse2_cxx: return blake3::hash_many_sse2_cxx;
 		case isa::sse41_asm: return blake3::hash_many_sse41_asm;
-		case isa::sse41_cxx: return blake3::hash_many_sse41_cxx;
 		case isa::avx2_asm: return blake3::hash_many_avx2_asm;
-		case isa::avx2_cxx: return blake3::hash_many_avx2_cxx;
 		case isa::avx512_asm: return blake3::hash_many_avx512_asm;
-		case isa::avx512_cxx: return blake3::hash_many_avx512_cxx;
 	}
 }
 

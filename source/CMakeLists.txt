@@ -2,8 +2,6 @@ add_subdirectory(asm)
 
 add_library(blake3 STATIC)
 target_sources(blake3 PUBLIC FILE_SET CXX_MODULES FILES
-	avx2_cxx.cpp
-	avx512_cxx.cpp
 	blake3.cpp
 	constants.cpp
 	dispatch.cpp
@@ -11,8 +9,6 @@ target_sources(blake3 PUBLIC FILE_SET CXX_MODULES FILES
 	invoke_maybe_parallel.cpp
 	portable.cpp
 	simd_degree.cpp
-	sse2_cxx.cpp
-	sse41_cxx.cpp
 	util.cpp
 	x86_asm.cpp
 )

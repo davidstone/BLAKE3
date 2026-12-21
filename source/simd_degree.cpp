@@ -10,7 +10,7 @@ import std_module;
 namespace blake3 {
 
 export constexpr auto simd_degree() -> std::size_t {
-#if defined(BLAKE3_IS_X86)
+#if defined(BLAKE3_USE_ASM)
 	auto const features = get_cpu_features();
 	if (features.avx512) {
 		return 16;
