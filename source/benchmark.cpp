@@ -88,7 +88,13 @@ void bench_single_compression(benchmark::State & state) {
 	auto input = random_input(blake3::block_length, 0);
 	auto const block = input.get().data();
 	for (auto _ : state) {
-		blake3::compress_in_place(cv, reinterpret_cast<std::uint8_t const *>(block), length, 0, 0);
+		blake3::compress_in_place(
+			cv,
+			containers::span(reinterpret_cast<std::uint8_t const *>(block), blake3::block_length),
+			length,
+			0,
+			0
+		);
 		benchmark::DoNotOptimize(cv);
 	}
 	set_bytes_per_iteration(state, blake3::block_length);
@@ -101,12 +107,19 @@ void bench_single_compression_xof(benchmark::State & state) {
 	auto const block = input.get().data();
 	auto out = containers::array<std::uint8_t, blake3::block_length>();
 	for (auto _ : state) {
-		blake3::compress_xof(cv, reinterpret_cast<std::uint8_t const *>(block), length, 0, 0, out.data());
+		blake3::compress_xof(
+			cv,
+			containers::span(reinterpret_cast<std::uint8_t const *>(block), blake3::block_length),
+			length,
+			0,
+			0,
+			out.data()
+		);
 		benchmark::DoNotOptimize(out);
 	}
 	set_bytes_per_iteration(state, blake3::block_length);
 }
-	
+
 auto many_inputs(
 	benchmark::State & state,
 	input_length_t const input_len,

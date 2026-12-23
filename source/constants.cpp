@@ -19,6 +19,12 @@ export using cv_t = containers::array<
 	cv_length / bounded::size_of<std::uint32_t>
 >;
 
+export using block_t = containers::array<std::uint8_t, block_length>;
+export using block_view = containers::span<
+	std::uint8_t const,
+	std::remove_const_t<decltype(block_length)>
+>;
+
 export constexpr auto iv = containers::array{
 	0x6A09E667U,
 	0xBB67AE85U,

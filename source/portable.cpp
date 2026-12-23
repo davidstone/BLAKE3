@@ -196,11 +196,8 @@ using rows_t = containers::array<row_t, 4_bi>;
 // 256 bits wide. On x86, any 512-bit instruction can lower the clock speed.
 using block_words_t = containers::array<vec<8>, 2_bi>;
 
-inline auto load_block_words(std::uint8_t const * const block) -> block_words_t {
-	auto result = containers::indirect_bit_cast<block_words_t>(containers::span(
-		reinterpret_cast<std::byte const *>(block),
-		bounded::size_of<block_words_t>
-	));
+inline auto load_block_words(block_view const block) -> block_words_t {
+	auto result = containers::indirect_bit_cast<block_words_t>(block);
 	if constexpr (std::endian::native == std::endian::big) {
 		for (auto & half : result) {
 			half = byteswap(half);
@@ -261,7 +258,7 @@ inline auto round_fn_rows(rows_t & rows, block_words_t const & block_words) -> v
 
 [[gnu::always_inline]] inline auto compress_rows(
 	cv_t const & cv,
-	std::uint8_t const * const block,
+	block_view const block,
 	std::uint8_t const block_len,
 	std::uint64_t const counter,
 	std::uint8_t const flags
@@ -291,7 +288,7 @@ inline auto round_fn_rows(rows_t & rows, block_words_t const & block_words) -> v
 
 export auto compress_in_place(
 	cv_t & cv,
-	std::uint8_t const * const block,
+	block_view const block,
 	std::uint8_t const block_len,
 	std::uint64_t const counter,
 	std::uint8_t const flags
@@ -306,7 +303,7 @@ export auto compress_in_place(
 
 export auto compress_xof(
 	cv_t const & cv,
-	std::uint8_t const * const block,
+	block_view const block,
 	std::uint8_t const block_len,
 	std::uint64_t const counter,
 	std::uint8_t const flags,
@@ -461,7 +458,7 @@ auto hash_lanes(
 		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
 		}
-		compress_in_place(cv, input, std::size_t(block_length), counter, block_flags);
+		compress_in_place(cv, block_view(input, block_length), std::size_t(block_length), counter, block_flags);
 		input += block_length;
 		block_flags = flags;
 	}

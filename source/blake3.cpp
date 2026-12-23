@@ -42,17 +42,17 @@ enum blake3_flags {
 struct output_t {
 	explicit output_t(
 		cv_t const & input_cv_,
-		std::uint8_t const * const block_,
+		block_view const block_,
 		std::uint8_t block_len_,
 		std::uint64_t counter_,
 		std::uint8_t flags_
 	):
 		input_cv(input_cv_),
 		counter(counter_),
+		block(to_array(block_)),
 		block_len(block_len_),
 		flags(flags_)
 	{
-		std::memcpy(block, block_, std::size_t(block_length));
 	}
 
 	// Chaining values within a given chunk (specifically the compress_in_place
@@ -125,7 +125,7 @@ struct output_t {
 private:
 	cv_t input_cv;
 	std::uint64_t counter;
-	std::uint8_t block[std::size_t(block_length)];
+	block_t block;
 	std::uint8_t block_len;
 	std::uint8_t flags;
 };
@@ -146,7 +146,7 @@ auto load_key_words(
 }
 
 inline output_t parent_output(
-	std::uint8_t const * const block,
+	block_view const block,
 	cv_t const & key,
 	std::uint8_t flags
 ) {
@@ -204,11 +204,8 @@ struct chunk_state {
 		std::uint8_t const * input,
 		std::size_t input_len
 	) -> std::size_t {
-		std::size_t take = std::size_t(block_length) - self.buf_len;
-		if (take > input_len) {
-			take = input_len;
-		}
-		std::uint8_t * dest = self.buf + (static_cast<std::size_t>(self.buf_len));
+		auto const take = bounded::min(std::size_t(block_length) - self.buf_len, input_len);
+		auto const dest = containers::data(self.buf) + self.buf_len;
 		std::memcpy(dest, input, take);
 		self.buf_len += static_cast<std::uint8_t>(take);
 		return take;
@@ -243,7 +240,7 @@ struct chunk_state {
 				self.buf_len = 0;
 				containers::copy(
 					containers::repeat_n(block_length, std::uint8_t(0)),
-					self.buf
+					containers::begin(self.buf)
 				);
 			}
 		}
@@ -251,7 +248,7 @@ struct chunk_state {
 		while (input_len > block_length) {
 			compress_in_place(
 				self.cv,
-				input,
+				block_view(input, block_length),
 				std::size_t(block_length),
 				self.counter(),
 				self.flags() | self.maybe_start_flag()
@@ -272,7 +269,7 @@ struct chunk_state {
 private:	
 	cv_t cv;
 	std::uint64_t m_counter = 0;
-	std::uint8_t buf[std::size_t(block_length)] = {};
+	block_t buf = {};
 	std::uint8_t buf_len = 0;
 	std::uint8_t blocks_compressed = 0;
 	std::uint8_t m_flags;
@@ -594,12 +591,19 @@ export struct hasher {
 		std::size_t cvs_remaining = has_chunk_states ? self.cv_stack_len : self.cv_stack_len - 2;
 		auto output = has_chunk_states ?
 			self.chunk.output() :
-			parent_output(&self.cv_stack[cvs_remaining * 32], self.key, self.chunk.flags());
+			parent_output(
+				block_view(&self.cv_stack[cvs_remaining * cv_length], block_length),
+				self.key,
+				self.chunk.flags()
+			);
 		while (cvs_remaining > 0) {
 			cvs_remaining -= 1;
-			std::uint8_t parent_block[std::size_t(block_length)];
-			std::memcpy(parent_block, &self.cv_stack[cvs_remaining * 32], 32);
-			output.chaining_value(&parent_block[32]);
+			auto parent_block = block_t();
+			containers::uninitialized_copy_no_overlap(
+				containers::span(&self.cv_stack[cvs_remaining * cv_length], cv_length),
+				containers::begin(parent_block)
+			);
+			output.chaining_value(containers::data(parent_block) + cv_length);
 			output = parent_output(parent_block, self.key, self.chunk.flags());
 		}
 		output.root_bytes(seek, out);
@@ -641,7 +645,11 @@ private:
 		std::size_t post_merge_stack_len = static_cast<std::size_t>(std::popcount(total_len));
 		while (self.cv_stack_len > post_merge_stack_len) {
 			std::uint8_t * parent_node = &self.cv_stack[(self.cv_stack_len - 2) * std::size_t(output_length)];
-			output_t output = parent_output(parent_node, self.key, self.chunk.flags());
+			output_t output = parent_output(
+				block_view(parent_node, block_length),
+				self.key,
+				self.chunk.flags()
+			);
 			output.chaining_value(parent_node);
 			self.cv_stack_len -= 1;
 		}
