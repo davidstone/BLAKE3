@@ -8,15 +8,15 @@ using namespace bounded::literal;
 
 namespace blake3 {
 
-export constexpr auto key_length = 32_bi;
-export constexpr auto output_length = 32_bi;
-export constexpr auto block_length = 64_bi;
-export constexpr auto chunk_length = 1024_bi;
+export constexpr auto cv_length = 32_bi;
+export constexpr auto output_length = cv_length;
+export constexpr auto block_length = 2_bi * cv_length;
+export constexpr auto chunk_length = 16_bi * block_length;
 
 // Chaining value
 export using cv_t = containers::array<
 	std::uint32_t,
-	key_length / bounded::size_of<std::uint32_t>
+	cv_length / bounded::size_of<std::uint32_t>
 >;
 
 export constexpr auto iv = containers::array{

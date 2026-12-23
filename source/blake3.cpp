@@ -23,10 +23,10 @@ namespace blake3 {
 // simd_degree, but also at least 2.
 constexpr auto simd_degree_or_2 = bounded::max(simd_degree, 2_bi);
 
-constexpr auto max_depth = 54_bi;
+constexpr auto max_depth = 64_bi - bounded::log(chunk_length, 2_bi);
 
 export using digest = containers::array<std::byte, output_length>;
-export using key_t = containers::array<std::byte, key_length>;
+export using key_t = containers::array<std::byte, cv_length>;
 
 // internal flags
 enum blake3_flags {
