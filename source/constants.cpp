@@ -10,7 +10,7 @@ namespace blake3 {
 
 export constexpr auto key_length = 32_bi;
 export constexpr auto output_length = 32_bi;
-export constexpr auto block_length = 64;
+export constexpr auto block_length = 64_bi;
 export constexpr auto chunk_length = 1024_bi;
 
 // Chaining value

@@ -261,7 +261,7 @@ inline auto round_fn_rows(rows_t & rows, block_words_t const & block_words) -> v
 
 [[gnu::always_inline]] inline auto compress_rows(
 	cv_t const & cv,
-	std::uint8_t const block[block_length],
+	std::uint8_t const * const block,
 	std::uint8_t const block_len,
 	std::uint64_t const counter,
 	std::uint8_t const flags
@@ -291,7 +291,7 @@ inline auto round_fn_rows(rows_t & rows, block_words_t const & block_words) -> v
 
 export auto compress_in_place(
 	cv_t & cv,
-	std::uint8_t const block[block_length],
+	std::uint8_t const * const block,
 	std::uint8_t const block_len,
 	std::uint64_t const counter,
 	std::uint8_t const flags
@@ -306,7 +306,7 @@ export auto compress_in_place(
 
 export auto compress_xof(
 	cv_t const & cv,
-	std::uint8_t const block[block_length],
+	std::uint8_t const * const block,
 	std::uint8_t const block_len,
 	std::uint64_t const counter,
 	std::uint8_t const flags,
@@ -329,7 +329,7 @@ export auto compress_xof(
 // Returns message word `n` of every input in element `n` of the result
 auto load_transposed(
 	std::uint8_t const * const * const inputs,
-	bounded::integer<0, 15 * block_length> const offset,
+	bounded::integer<0, bounded::normalize<15_bi * block_length>> const offset,
 	auto const lanes
 ) {
 	static_assert(16_bi % lanes == 0_bi);
@@ -411,7 +411,7 @@ auto hash_lanes(
 		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
 		}
-		auto const msg = load_transposed(inputs, block * bounded::constant<block_length>, lanes);
+		auto const msg = load_transposed(inputs, block * block_length, lanes);
 		auto state = state_t<vector>{
 			cvs[0_bi],
 			cvs[1_bi],
@@ -461,7 +461,7 @@ auto hash_lanes(
 		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
 		}
-		compress_in_place(cv, input, block_length, counter, block_flags);
+		compress_in_place(cv, input, std::size_t(block_length), counter, block_flags);
 		input += block_length;
 		block_flags = flags;
 	}
@@ -501,7 +501,7 @@ export auto hash_many(
 
 export auto xof_many(
 	cv_t const & cv,
-	std::uint8_t const block[block_length],
+	std::uint8_t const * const block,
 	std::uint8_t block_len,
 	std::uint64_t counter,
 	std::uint8_t flags,

@@ -42,7 +42,7 @@ enum blake3_flags {
 struct output_t {
 	explicit output_t(
 		cv_t const & input_cv_,
-		std::uint8_t const block_[block_length],
+		std::uint8_t const * const block_,
 		std::uint8_t block_len_,
 		std::uint64_t counter_,
 		std::uint8_t flags_
@@ -52,7 +52,7 @@ struct output_t {
 		block_len(block_len_),
 		flags(flags_)
 	{
-		std::memcpy(block, block_, block_length);
+		std::memcpy(block, block_, std::size_t(block_length));
 	}
 
 	// Chaining values within a given chunk (specifically the compress_in_place
@@ -125,7 +125,7 @@ struct output_t {
 	
 	cv_t input_cv;
 	std::uint64_t counter;
-	std::uint8_t block[block_length];
+	std::uint8_t block[std::size_t(block_length)];
 	std::uint8_t block_len;
 	std::uint8_t flags;
 };
@@ -146,11 +146,11 @@ auto load_key_words(
 }
 
 inline output_t parent_output(
-	std::uint8_t const block[block_length],
+	std::uint8_t const * const block,
 	cv_t const & key,
 	std::uint8_t flags
 ) {
-	return output_t(key, block, block_length, 0, flags | PARENT);
+	return output_t(key, block, std::size_t(block_length), 0, flags | PARENT);
 }
 
 template<typename T>
@@ -194,9 +194,7 @@ struct chunk_state {
 	}
 
 	auto len(this chunk_state const & self) -> std::size_t {
-		return
-			(block_length * static_cast<std::size_t>(self.blocks_compressed)) +
-			(static_cast<std::size_t>(self.buf_len));
+		return std::size_t(block_length) * self.blocks_compressed + self.buf_len;
 	}
 
 	auto fill_buf(
@@ -204,7 +202,7 @@ struct chunk_state {
 		std::uint8_t const * input,
 		std::size_t input_len
 	) -> std::size_t {
-		std::size_t take = block_length - (static_cast<std::size_t>(self.buf_len));
+		std::size_t take = std::size_t(block_length) - self.buf_len;
 		if (take > input_len) {
 			take = input_len;
 		}
@@ -235,14 +233,14 @@ struct chunk_state {
 				compress_in_place(
 					self.cv,
 					self.buf,
-					block_length,
+					std::size_t(block_length),
 					self.chunk_counter,
 					self.flags | self.maybe_start_flag()
 				);
 				self.blocks_compressed += 1;
 				self.buf_len = 0;
 				containers::copy(
-					containers::repeat_n(bounded::constant<block_length>, std::uint8_t(0)),
+					containers::repeat_n(block_length, std::uint8_t(0)),
 					self.buf
 				);
 			}
@@ -252,7 +250,7 @@ struct chunk_state {
 			compress_in_place(
 				self.cv,
 				input,
-				block_length,
+				std::size_t(block_length),
 				self.chunk_counter,
 				self.flags | self.maybe_start_flag()
 			);
@@ -271,7 +269,7 @@ struct chunk_state {
 	
 	cv_t cv;
 	std::uint64_t chunk_counter = 0;
-	std::uint8_t buf[block_length] = {};
+	std::uint8_t buf[std::size_t(block_length)] = {};
 	std::uint8_t buf_len = 0;
 	std::uint8_t blocks_compressed = 0;
 	std::uint8_t flags;
@@ -298,7 +296,7 @@ inline std::size_t compress_chunks_parallel(
 
 	hash_many(
 		chunks_array,
-		chunk_length / bounded::constant<block_length>,
+		chunk_length / block_length,
 		key,
 		chunk_counter,
 		true,
@@ -597,7 +595,7 @@ export struct hasher {
 			parent_output(&self.cv_stack[cvs_remaining * 32], self.key, self.chunk.flags);
 		while (cvs_remaining > 0) {
 			cvs_remaining -= 1;
-			std::uint8_t parent_block[block_length];
+			std::uint8_t parent_block[std::size_t(block_length)];
 			std::memcpy(parent_block, &self.cv_stack[cvs_remaining * 32], 32);
 			output.chaining_value(&parent_block[32]);
 			output = parent_output(parent_block, self.key, self.chunk.flags);
