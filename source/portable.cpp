@@ -499,18 +499,4 @@ export auto hash_many(
 	}
 }
 
-export auto xof_many(
-	cv_t const & cv,
-	std::uint8_t const * const block,
-	std::uint8_t block_len,
-	std::uint64_t counter,
-	std::uint8_t flags,
-	std::uint8_t out[64],
-	std::size_t outblocks
-) -> void {
-	for (auto const n : containers::integer_range(outblocks)) {
-		compress_xof(cv, block, block_len, counter + n, flags, out + 64 * n);
-	}
-}
-
 } // namespace blake3

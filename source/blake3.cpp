@@ -96,15 +96,14 @@ struct output_t {
 			out_len -= bytes;
 			output_block_counter += 1;
 		}
-		if (out_len / 64) {
-			xof_many(
+		for (auto const n : containers::integer_range(out_len / 64)) {
+			compress_xof(
 				self.input_cv,
 				self.block,
 				self.block_len,
-				output_block_counter,
+				output_block_counter + n,
 				self.flags | ROOT,
-				out_ptr,
-				out_len / 64
+				out_ptr + 64 * n
 			);
 		}
 		output_block_counter += out_len / 64;
