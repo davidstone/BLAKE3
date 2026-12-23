@@ -122,7 +122,7 @@ auto many_inputs(
 				return reinterpret_cast<std::uint8_t const *>(containers::data(input.get()));
 			})
 		);
-		auto out = containers::array<std::uint8_t, blake3::simd_degree * bounded::constant<blake3::output_length>>();
+		auto out = containers::array<std::uint8_t, blake3::simd_degree * blake3::output_length>();
 		auto const key = blake3::cv_t({});
 		blake3::hash_many(
 			input_pointers,

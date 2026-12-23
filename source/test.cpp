@@ -72,11 +72,11 @@ auto check_mode(char const * const mode, auto const make_hasher) -> void {
 			test_case.at(mode).get<std::string_view>()
 		);
 		auto const expected = containers::string_view(
-			containers::take(expected_xof, 2_bi * bounded::constant<blake3::output_length>)
+			containers::take(expected_xof, 2_bi * blake3::output_length)
 		);
 		auto hasher = make_hasher(vectors);
 		hasher.update(input);
-		CHECK(finalize_to_hex(hasher, bounded::constant<blake3::output_length>) == expected);
+		CHECK(finalize_to_hex(hasher, blake3::output_length) == expected);
 		CHECK(finalize_to_hex(hasher, containers::size(expected_xof) / 2_bi) == expected_xof);
 	}
 }

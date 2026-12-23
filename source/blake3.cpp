@@ -23,13 +23,9 @@ namespace blake3 {
 // simd_degree, but also at least 2.
 constexpr auto simd_degree_or_2 = bounded::max(simd_degree, 2_bi);
 
-constexpr auto max_depth = 54;
+constexpr auto max_depth = 54_bi;
 
-export using digest = containers::array<
-	std::byte,
-	bounded::constant<output_length>
->;
-
+export using digest = containers::array<std::byte, output_length>;
 export using key_t = containers::array<std::byte, key_length>;
 
 // internal flags
@@ -320,7 +316,7 @@ inline std::size_t compress_chunks_parallel(
 		chunk.chunk_counter = counter;
 		chunk.update(&input[std::size_t(input_position)], std::size_t(input_len - input_position));
 		output_t output = chunk.output();
-		output.chaining_value(&out[std::size_t(chunks_array_len) * output_length]);
+		output.chaining_value(out + chunks_array_len * output_length);
 		return std::size_t(chunks_array_len) + 1;
 	} else {
 		return std::size_t(chunks_array_len);
@@ -342,7 +338,7 @@ inline std::size_t compress_parents_parallel(
 	auto const parents_array_len = num_chaining_values / 2_bi;
 	auto const parents_array = containers::make_static_vector(containers::indexed_generate_n(
 		parents_array_len,
-		[&](auto const index) { return &child_chaining_values[2 * std::size_t(index) * output_length]; }
+		[&](auto const index) { return child_chaining_values + 2_bi * index * output_length; }
 	));
 
 	hash_many(
@@ -360,9 +356,9 @@ inline std::size_t compress_parents_parallel(
 	// If there's an odd child left over, it becomes an output.
 	if (num_chaining_values > 2_bi * parents_array_len) {
 		std::memcpy(
-			&out[std::size_t(parents_array_len) * output_length],
-			&child_chaining_values[2 * std::size_t(parents_array_len) * output_length],
-			output_length
+			out + parents_array_len * output_length,
+			child_chaining_values + 2_bi * parents_array_len * output_length,
+			std::size_t(output_length)
 		);
 		return std::size_t(parents_array_len) + 1;
 	} else {
@@ -424,7 +420,7 @@ std::size_t compress_subtree_wide(
 	// Make space for the child outputs. Here we use simd_degree_or_2 to
 	// account for the special case of returning 2 outputs when the SIMD degree
 	// is 1.
-	std::uint8_t cv_array[2 * std::size_t(simd_degree_or_2) * output_length];
+	std::uint8_t cv_array[std::size_t(2_bi * simd_degree_or_2 * output_length)];
 	// The special case: We always use a degree of at least two, to make
 	// sure there are two outputs. Except, as noted above, at the chunk
 	// level, where we allow degree=1. (Note that the 1-chunk-input case is
@@ -434,7 +430,7 @@ std::size_t compress_subtree_wide(
 		2_bi,
 		simd_degree
 	);
-	std::uint8_t * right_cvs = &cv_array[degree * output_length];
+	std::uint8_t * right_cvs = &cv_array[std::size_t(degree * output_length)];
 
 	// Recurse!
 	auto left_n = 0UZ;
@@ -468,7 +464,7 @@ std::size_t compress_subtree_wide(
 	// right_n=1. Rather than compressing them into a single output, return
 	// them directly, to make sure we always have at least two outputs.
 	if (left_n == 1) {
-		std::memcpy(out, cv_array, 2 * output_length);
+		std::memcpy(out, cv_array, std::size_t(2_bi * output_length));
 		return 2;
 	}
 
@@ -497,10 +493,10 @@ inline void compress_subtree_to_parent_node(
 	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
-	std::uint8_t out[2 * output_length],
+	std::uint8_t * const out,
 	bool use_tbb
 ) {
-	std::uint8_t cv_array[std::size_t(simd_degree_or_2) * output_length];
+	std::uint8_t cv_array[std::size_t(simd_degree_or_2 * output_length)];
 	using num_cvs_t = bounded::integer<0, bounded::normalize<simd_degree_or_2>>;
 	auto num_cvs = bounded::assume_in_range<num_cvs_t>(
 		compress_subtree_wide(input, input_len, key, chunk_counter, flags, cv_array, use_tbb)
@@ -516,15 +512,15 @@ inline void compress_subtree_to_parent_node(
 		// If simd_degree_or_2 is greater than 2 and there's enough input,
 		// compress_subtree_wide() returns more than 2 chaining values. Condense
 		// them into 2 by forming parent nodes repeatedly.
-		std::uint8_t out_array[std::size_t(simd_degree_or_2) * output_length / 2];
+		std::uint8_t out_array[std::size_t(simd_degree_or_2 * output_length / 2_bi)];
 		while (num_cvs > 2) {
 			num_cvs = bounded::assume_in_range<num_cvs_t>(
 				compress_parents_parallel(cv_array, bounded::increase_min<2>(num_cvs), key, flags, out_array)
 			);
-			std::memcpy(cv_array, out_array, std::size_t(num_cvs) * output_length);
+			std::memcpy(cv_array, out_array, std::size_t(num_cvs * output_length));
 		}
 	}
-	std::memcpy(out, cv_array, 2 * output_length);
+	std::memcpy(out, cv_array, std::size_t(2_bi * output_length));
 }
 
 export struct hasher {
@@ -641,7 +637,7 @@ private:
 	auto merge_cv_stack(this hasher & self, std::uint64_t total_len) -> void {
 		std::size_t post_merge_stack_len = static_cast<std::size_t>(std::popcount(total_len));
 		while (self.cv_stack_len > post_merge_stack_len) {
-			std::uint8_t * parent_node = &self.cv_stack[(self.cv_stack_len - 2) * output_length];
+			std::uint8_t * parent_node = &self.cv_stack[(self.cv_stack_len - 2) * std::size_t(output_length)];
 			output_t output = parent_output(parent_node, self.key, self.chunk.flags);
 			output.chaining_value(parent_node);
 			self.cv_stack_len -= 1;
@@ -682,11 +678,11 @@ private:
 	// hashing an input all-at-once.)
 	auto push_cv(
 		this hasher & self,
-		std::uint8_t new_cv[output_length],
+		std::uint8_t * const new_cv,
 		std::uint64_t chunk_counter
 	) -> void {
 		self.merge_cv_stack(chunk_counter);
-		std::memcpy(&self.cv_stack[self.cv_stack_len * output_length], new_cv, output_length);
+		std::memcpy(&self.cv_stack[self.cv_stack_len * std::size_t(output_length)], new_cv, std::size_t(output_length));
 		self.cv_stack_len += 1;
 	}
 	
@@ -768,13 +764,13 @@ private:
 				chunk.chunk_counter = self.chunk.chunk_counter;
 				chunk.update(input_bytes, subtree_len);
 				output_t output = chunk.output();
-				std::uint8_t cv[output_length];
+				std::uint8_t cv[std::size_t(output_length)];
 				output.chaining_value(cv);
 				self.push_cv(cv, chunk.chunk_counter);
 			} else {
 				// This is the high-performance happy path, though getting here depends
 				// on the caller giving us a long enough input.
-				std::uint8_t cv_pair[2 * output_length];
+				std::uint8_t cv_pair[std::size_t(2_bi * output_length)];
 				compress_subtree_to_parent_node(
 					input_bytes,
 					bounded::assume_in_range(
@@ -790,7 +786,7 @@ private:
 				);
 				self.push_cv(cv_pair, self.chunk.chunk_counter);
 				self.push_cv(
-					&cv_pair[output_length],
+					&cv_pair[std::size_t(output_length)],
 					self.chunk.chunk_counter + (subtree_chunks / 2)
 				);
 			}
@@ -819,7 +815,7 @@ private:
 	// requires a 4th entry, rather than merging everything down to 1, because we
 	// don't know whether more input is coming. This is different from how the
 	// reference implementation does things.
-	std::uint8_t cv_stack[(max_depth + 1) * output_length];
+	std::uint8_t cv_stack[std::size_t((max_depth + 1_bi) * output_length)];
 };
 
 } // namespace blake3

@@ -368,7 +368,7 @@ auto store_transposed(
 			transpose(rows);
 			for (auto const n : containers::integer_range(size)) {
 				store_words(
-					out + (lane_offset + n) * bounded::constant<output_length> + word_offset * 4_bi,
+					out + (lane_offset + n) * output_length + word_offset * 4_bi,
 					rows[n]
 				);
 			}
@@ -484,7 +484,7 @@ export auto hash_many(
 	auto consume = [&](bounded::integer<1, 16> const count) {
 		input += count;
 		remaining -= count;
-		out += count * bounded::constant<output_length>;
+		out += count * output_length;
 		if (increment_counter) {
 			counter += std::uint64_t(count);
 		}
