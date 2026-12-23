@@ -173,8 +173,8 @@ using wide_input_len_t = bounded::integer<1, bounded::normalize<containers::maxi
 inline auto left_subtree_len(wide_input_len_t const input_len) {
 	// Subtract 1 to reserve at least one byte for the right side. input_len
 	// should always be greater than chunk_length.
-	auto const full_chunks = (input_len - 1_bi) / bounded::constant<chunk_length>;
-	return round_down_to_power_of_2(full_chunks) * bounded::constant<chunk_length>;
+	auto const full_chunks = (input_len - 1_bi) / chunk_length;
+	return round_down_to_power_of_2(full_chunks) * chunk_length;
 }
 
 struct chunk_state {
@@ -283,22 +283,22 @@ struct chunk_state {
 // those cases use a different codepath.
 inline std::size_t compress_chunks_parallel(
 	std::uint8_t const * input,
-	bounded::integer<1, int(simd_degree) * chunk_length> const input_len,
+	bounded::integer<1, bounded::normalize<simd_degree * chunk_length>> const input_len,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
 	std::uint8_t * out
 ) {
-	auto const chunks_array_len = input_len / bounded::constant<chunk_length>;
-	auto const input_position = chunks_array_len * bounded::constant<chunk_length>;
+	auto const chunks_array_len = input_len / chunk_length;
+	auto const input_position = chunks_array_len * chunk_length;
 	auto const chunks_array = containers::make_static_vector(containers::indexed_generate_n(
 		chunks_array_len,
-		[&](auto const index) { return &input[index * chunk_length]; }
+		[&](auto const index) { return input + index * chunk_length; }
 	));
 
 	hash_many(
 		chunks_array,
-		bounded::constant<chunk_length> / bounded::constant<block_length>,
+		chunk_length / bounded::constant<block_length>,
 		key,
 		chunk_counter,
 		true,
@@ -396,10 +396,10 @@ std::size_t compress_subtree_wide(
 	// when it is 1. If this implementation adds multi-threading in the future,
 	// this gives us the option of multi-threading even the 2-chunk case, which
 	// can help performance on smaller platforms.
-	if (input_len <= simd_degree * bounded::constant<chunk_length>) {
+	if (input_len <= simd_degree * chunk_length) {
 		return compress_chunks_parallel(
 			input,
-			bounded::decrease_max<int(simd_degree) * chunk_length>(input_len),
+			bounded::decrease_max<bounded::normalize<simd_degree * chunk_length>>(input_len),
 			key,
 			chunk_counter,
 			flags,
@@ -415,7 +415,7 @@ std::size_t compress_subtree_wide(
 	auto const right_input_len = bounded::increase_min<1>(input_len - left_input_len);
 	std::uint8_t const * right_input = &input[std::size_t(left_input_len)];
 	std::uint64_t right_chunk_counter =
-		chunk_counter + static_cast<std::uint64_t>(left_input_len / bounded::constant<chunk_length>);
+		chunk_counter + static_cast<std::uint64_t>(left_input_len / chunk_length);
 
 	// Make space for the child outputs. Here we use simd_degree_or_2 to
 	// account for the special case of returning 2 outputs when the SIMD degree
@@ -489,7 +489,10 @@ std::size_t compress_subtree_wide(
 // chunk or less. That's a different codepath.
 inline void compress_subtree_to_parent_node(
 	std::uint8_t const * input,
-	bounded::integer<chunk_length + 1, bounded::normalize<containers::maximum_array_size<std::uint8_t>>> const input_len,
+	bounded::integer<
+		bounded::normalize<chunk_length + 1_bi>,
+		bounded::normalize<containers::maximum_array_size<std::uint8_t>>
+	> const input_len,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
@@ -705,7 +708,7 @@ private:
 		// If we have some partial chunk bytes in the internal chunk_state, we need
 		// to finish that chunk first.
 		if (self.chunk.len() > 0) {
-			std::size_t take = chunk_length - self.chunk.len();
+			std::size_t take = std::size_t(chunk_length) - self.chunk.len();
 			if (take > input_len) {
 				take = input_len;
 			}
@@ -739,7 +742,7 @@ private:
 		// Because we might need to break up the input to form powers of 2, or to
 		// evenly divide what we already have, this part runs in a loop.
 		while (input_len > chunk_length) {
-			std::uint64_t count_so_far = self.chunk.chunk_counter * chunk_length;
+			std::uint64_t count_so_far = self.chunk.chunk_counter * std::uint64_t(chunk_length);
 			// Shrink the subtree_len so it evenly divides the count so far. We know
 			// that subtree_len itself is a power of 2, so we can use a bitmasking
 			// trick instead of an actual remainder operation.
@@ -758,7 +761,7 @@ private:
 			);
 			// The shrunken subtree_len might now be 1 chunk long. If so, hash that one
 			// chunk by itself. Otherwise, compress the subtree into a pair of CVs.
-			std::uint64_t subtree_chunks = subtree_len / chunk_length;
+			std::uint64_t subtree_chunks = subtree_len / std::uint64_t(chunk_length);
 			if (subtree_len <= chunk_length) {
 				auto chunk = chunk_state(self.key, self.chunk.flags);
 				chunk.chunk_counter = self.chunk.chunk_counter;
@@ -775,7 +778,7 @@ private:
 					input_bytes,
 					bounded::assume_in_range(
 						subtree_len,
-						bounded::constant<chunk_length> + 1_bi,
+						chunk_length + 1_bi,
 						bounded::constant<containers::maximum_array_size<std::uint8_t>>
 					),
 					self.key,

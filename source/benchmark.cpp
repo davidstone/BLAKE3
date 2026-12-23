@@ -141,7 +141,7 @@ auto many_inputs(
 }
 
 void bench_many_chunks(benchmark::State & state) {
-	many_inputs(state, bounded::constant<blake3::chunk_length>, true);
+	many_inputs(state, blake3::chunk_length, true);
 }
 
 void bench_many_parents(benchmark::State & state) {
