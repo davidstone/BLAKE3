@@ -30,7 +30,7 @@ export constexpr auto iv = containers::array{
 	0x5BE0CD19U,
 };
 
-using schedule_t = containers::array<bounded::integer<0, 15>, 7_bi, 16_bi>;
+export using schedule_t = containers::array<bounded::integer<0, 15>, 7_bi, 16_bi>;
 export constexpr auto message_schedule = schedule_t{{
 	{0_bi, 1_bi, 2_bi, 3_bi, 4_bi, 5_bi, 6_bi, 7_bi, 8_bi, 9_bi, 10_bi, 11_bi, 12_bi, 13_bi, 14_bi, 15_bi},
 	{2_bi, 6_bi, 3_bi, 10_bi, 7_bi, 0_bi, 4_bi, 13_bi, 1_bi, 11_bi, 12_bi, 5_bi, 9_bi, 14_bi, 15_bi, 8_bi},
