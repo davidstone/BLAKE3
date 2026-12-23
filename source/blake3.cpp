@@ -177,23 +177,25 @@ inline auto left_subtree_len(wide_input_len_t const input_len) {
 }
 
 struct chunk_state {
-	explicit constexpr chunk_state(cv_t const key, std::uint8_t flags_):
+	explicit constexpr chunk_state(cv_t const key, std::uint64_t const counter_, std::uint8_t const flags_):
 		cv(key),
-		flags(flags_)
+		m_counter(counter_),
+		m_flags(flags_)
 	{
-	}
-
-	auto reset(
-		this chunk_state & self,
-		cv_t const & key,
-		std::uint64_t const chunk_counter
-	) -> void {
-		self = chunk_state(key, self.flags);
-		self.chunk_counter = chunk_counter;
 	}
 
 	auto len(this chunk_state const & self) -> std::size_t {
 		return std::size_t(block_length) * self.blocks_compressed + self.buf_len;
+	}
+
+	auto flags(this chunk_state const & self) -> std::uint8_t {
+		return self.m_flags;
+	}
+	auto counter(this chunk_state const & self) -> std::size_t {
+		return self.m_counter;
+	}
+	auto add_chunks(this chunk_state & self, std::size_t const value) -> void {
+		self.m_counter += value;
 	}
 
 	auto fill_buf(
@@ -233,8 +235,8 @@ struct chunk_state {
 					self.cv,
 					self.buf,
 					std::size_t(block_length),
-					self.chunk_counter,
-					self.flags | self.maybe_start_flag()
+					self.counter(),
+					self.flags() | self.maybe_start_flag()
 				);
 				self.blocks_compressed += 1;
 				self.buf_len = 0;
@@ -250,8 +252,8 @@ struct chunk_state {
 				self.cv,
 				input,
 				std::size_t(block_length),
-				self.chunk_counter,
-				self.flags | self.maybe_start_flag()
+				self.counter(),
+				self.flags() | self.maybe_start_flag()
 			);
 			self.blocks_compressed += 1;
 			input += block_length;
@@ -262,16 +264,17 @@ struct chunk_state {
 	}
 	
 	auto output(this chunk_state const & self) -> output_t {
-		std::uint8_t block_flags = self.flags | self.maybe_start_flag() | CHUNK_END;
-		return output_t(self.cv, self.buf, self.buf_len, self.chunk_counter, block_flags);
+		std::uint8_t block_flags = self.flags() | self.maybe_start_flag() | CHUNK_END;
+		return output_t(self.cv, self.buf, self.buf_len, self.counter(), block_flags);
 	}
-	
+
+private:	
 	cv_t cv;
-	std::uint64_t chunk_counter = 0;
+	std::uint64_t m_counter = 0;
 	std::uint8_t buf[std::size_t(block_length)] = {};
 	std::uint8_t buf_len = 0;
 	std::uint8_t blocks_compressed = 0;
-	std::uint8_t flags;
+	std::uint8_t m_flags;
 };
 
 // Use SIMD parallelism to hash up to simd_degree chunks at the same time
@@ -309,8 +312,7 @@ inline std::size_t compress_chunks_parallel(
 	// chunk (meaning the empty message) is a different codepath.
 	if (input_len > input_position) {
 		std::uint64_t counter = chunk_counter + static_cast<std::uint64_t>(chunks_array_len);
-		auto chunk = chunk_state(key, flags);
-		chunk.chunk_counter = counter;
+		auto chunk = chunk_state(key, counter, flags);
 		chunk.update(&input[std::size_t(input_position)], std::size_t(input_len - input_position));
 		output_t output = chunk.output();
 		output.chaining_value(out + chunks_array_len * output_length);
@@ -591,13 +593,13 @@ export struct hasher {
 		std::size_t cvs_remaining = has_chunk_states ? self.cv_stack_len : self.cv_stack_len - 2;
 		auto output = has_chunk_states ?
 			self.chunk.output() :
-			parent_output(&self.cv_stack[cvs_remaining * 32], self.key, self.chunk.flags);
+			parent_output(&self.cv_stack[cvs_remaining * 32], self.key, self.chunk.flags());
 		while (cvs_remaining > 0) {
 			cvs_remaining -= 1;
 			std::uint8_t parent_block[std::size_t(block_length)];
 			std::memcpy(parent_block, &self.cv_stack[cvs_remaining * 32], 32);
 			output.chaining_value(&parent_block[32]);
-			output = parent_output(parent_block, self.key, self.chunk.flags);
+			output = parent_output(parent_block, self.key, self.chunk.flags());
 		}
 		output.root_bytes(seek, out);
 	}
@@ -613,14 +615,14 @@ export struct hasher {
 	}
 	
 	auto reset(this hasher & self) -> void {
-		self.chunk.reset(self.key, 0);
+		self.chunk = chunk_state(self.key, 0, self.chunk.flags());
 		self.cv_stack_len = 0;
 	}
 	
 private:
 	explicit constexpr hasher(cv_t const key_, std::uint8_t flags):
 		key(key_),
-		chunk(key_, flags)
+		chunk(key_, 0, flags)
 	{
 	}
 
@@ -638,7 +640,7 @@ private:
 		std::size_t post_merge_stack_len = static_cast<std::size_t>(std::popcount(total_len));
 		while (self.cv_stack_len > post_merge_stack_len) {
 			std::uint8_t * parent_node = &self.cv_stack[(self.cv_stack_len - 2) * std::size_t(output_length)];
-			output_t output = parent_output(parent_node, self.key, self.chunk.flags);
+			output_t output = parent_output(parent_node, self.key, self.chunk.flags());
 			output.chaining_value(parent_node);
 			self.cv_stack_len -= 1;
 		}
@@ -718,8 +720,8 @@ private:
 				output_t output = self.chunk.output();
 				std::uint8_t chunk_cv[32];
 				output.chaining_value(chunk_cv);
-				self.push_cv(chunk_cv, self.chunk.chunk_counter);
-				self.chunk.reset(self.key, self.chunk.chunk_counter + 1);
+				self.push_cv(chunk_cv, self.chunk.counter());
+				self.chunk = chunk_state(self.key, self.chunk.counter() + 1, self.chunk.flags());
 			} else {
 				return;
 			}
@@ -739,7 +741,7 @@ private:
 		// Because we might need to break up the input to form powers of 2, or to
 		// evenly divide what we already have, this part runs in a loop.
 		while (input_len > chunk_length) {
-			std::uint64_t count_so_far = self.chunk.chunk_counter * std::uint64_t(chunk_length);
+			std::uint64_t count_so_far = self.chunk.counter() * std::uint64_t(chunk_length);
 			// Shrink the subtree_len so it evenly divides the count so far. We know
 			// that subtree_len itself is a power of 2, so we can use a bitmasking
 			// trick instead of an actual remainder operation.
@@ -760,13 +762,12 @@ private:
 			// chunk by itself. Otherwise, compress the subtree into a pair of CVs.
 			std::uint64_t subtree_chunks = subtree_len / std::uint64_t(chunk_length);
 			if (subtree_len <= chunk_length) {
-				auto chunk = chunk_state(self.key, self.chunk.flags);
-				chunk.chunk_counter = self.chunk.chunk_counter;
+				auto chunk = chunk_state(self.key, self.chunk.counter(), self.chunk.flags());
 				chunk.update(input_bytes, subtree_len);
 				output_t output = chunk.output();
 				std::uint8_t cv[std::size_t(output_length)];
 				output.chaining_value(cv);
-				self.push_cv(cv, chunk.chunk_counter);
+				self.push_cv(cv, chunk.counter());
 			} else {
 				// This is the high-performance happy path, though getting here depends
 				// on the caller giving us a long enough input.
@@ -779,18 +780,18 @@ private:
 						bounded::constant<containers::maximum_array_size<std::uint8_t>>
 					),
 					self.key,
-					self.chunk.chunk_counter,
-					self.chunk.flags,
+					self.chunk.counter(),
+					self.chunk.flags(),
 					cv_pair,
 					use_tbb
 				);
-				self.push_cv(cv_pair, self.chunk.chunk_counter);
+				self.push_cv(cv_pair, self.chunk.counter());
 				self.push_cv(
 					&cv_pair[std::size_t(output_length)],
-					self.chunk.chunk_counter + (subtree_chunks / 2)
+					self.chunk.counter() + (subtree_chunks / 2)
 				);
 			}
-			self.chunk.chunk_counter += subtree_chunks;
+			self.chunk.add_chunks(subtree_chunks);
 			input_bytes += subtree_len;
 			input_len -= subtree_len;
 		}
@@ -803,7 +804,7 @@ private:
 		// simplifies finalize below.
 		if (input_len > 0) {
 			self.chunk.update(input_bytes, input_len);
-			self.merge_cv_stack(self.chunk.chunk_counter);
+			self.merge_cv_stack(self.chunk.counter());
 		}
 	}
 	
