@@ -121,7 +121,8 @@ struct output_t {
 			std::memcpy(out_ptr, wide_buf, out_len);
 		}
 	}
-	
+
+private:
 	cv_t input_cv;
 	std::uint64_t counter;
 	std::uint8_t block[std::size_t(block_length)];
