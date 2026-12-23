@@ -30,10 +30,7 @@ export using digest = containers::array<
 	bounded::constant<output_length>
 >;
 
-export using key_t = containers::array<
-	std::byte,
-	bounded::constant<key_length>
->;
+export using key_t = containers::array<std::byte, key_length>;
 
 // internal flags
 enum blake3_flags {
