@@ -51,11 +51,20 @@ auto load_words(containers::span<std::uint8_t const, Size> const source) {
 }
 
 template<int lanes>
-auto store_words(std::uint8_t * const destination, vec<lanes> value) -> void {
+using bytes_for_vec = containers::span<
+	std::uint8_t,
+	bounded::constant_t<bounded::normalize<lanes * sizeof(std::uint32_t)>>
+>;
+
+template<int lanes>
+auto store_words(bytes_for_vec<lanes> const destination, vec<lanes> value) -> void {
 	if constexpr (std::endian::native == std::endian::big) {
 		value = byteswap(value);
 	}
-	std::memcpy(destination, &value, sizeof(value));
+	containers::uninitialized_copy_no_overlap(
+		containers::span(reinterpret_cast<std::uint8_t const *>(std::addressof(value)), bounded::size_of<vec<lanes>>),
+		containers::begin(destination)
+	);
 }
 
 template<int lanes>
@@ -311,7 +320,10 @@ export auto compress_xof(
 	auto const cv_rows = std::bit_cast<containers::array<row_t, 2_bi>>(cv);
 	auto result = block_t();
 	auto store = [&](bounded::integer<0, 3> const index, row_t const row) {
-		store_words(containers::data(result) + index * bounded::size_of<row_t>, rows[index] ^ row);
+		store_words(
+			containers::span(containers::data(result) + index * bounded::size_of<row_t>, bounded::size_of<row_t>),
+			rows[index] ^ row
+		);
 	};
 	store(0_bi, rows[2_bi]);
 	store(1_bi, rows[3_bi]);
@@ -368,7 +380,10 @@ auto store_transposed(
 			transpose(rows);
 			for (auto const n : containers::integer_range(size)) {
 				store_words(
-					out + (lane_offset + n) * output_length + word_offset * 4_bi,
+					containers::span(
+						out + (lane_offset + n) * output_length + word_offset * 4_bi,
+						bounded::constant<sizeof(rows[n])>
+					),
 					rows[n]
 				);
 			}
