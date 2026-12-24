@@ -90,7 +90,10 @@ struct output_t {
 			);
 			auto const available_bytes = 64_bi - offset_within_block;
 			auto const bytes = bounded::min(out_len, available_bytes);
-			std::memcpy(out_ptr, containers::data(wide_buf) + offset_within_block, std::size_t(bytes));
+			containers::uninitialized_copy_no_overlap(
+				containers::take(containers::drop(wide_buf, offset_within_block), bytes),
+				out_ptr
+			);
 			out_ptr += bytes;
 			out_len -= bytes;
 			++output_block_counter;
@@ -109,18 +112,19 @@ struct output_t {
 				out_ptr + block_length * n
 			);
 		}
-		output_block_counter += full_blocks;
-		out_ptr += block_bytes;
 		out_len -= block_bytes;
 		if (out_len != 0_bi) {
 			auto const wide_buf = compress_xof(
 				self.input_cv,
 				self.block,
 				self.block_len,
-				std::size_t(output_block_counter),
+				std::size_t(output_block_counter + full_blocks),
 				self.flags | ROOT
 			);
-			std::memcpy(out_ptr, containers::data(wide_buf), std::size_t(out_len));
+			containers::uninitialized_copy_no_overlap(
+				containers::take(wide_buf, out_len),
+				out_ptr + block_bytes
+			);
 		}
 	}
 
