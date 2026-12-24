@@ -10,15 +10,6 @@ using namespace bounded::literal;
 
 namespace blake3 {
 
-export inline auto load32(void const * src) -> std::uint32_t {
-	std::uint8_t const * p = static_cast<std::uint8_t const *>(src);
-	return
-		(static_cast<std::uint32_t>(p[0]) << 0) |
-		(static_cast<std::uint32_t>(p[1]) << 8) |
-		(static_cast<std::uint32_t>(p[2]) << 16) |
-		(static_cast<std::uint32_t>(p[3]) << 24);
-}
-
 constexpr auto store32 = [](std::uint32_t const w) -> containers::array<std::uint8_t, 4_bi> {
 	return containers::array{
 		std::uint8_t(w >> 0),

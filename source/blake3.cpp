@@ -136,19 +136,26 @@ private:
 	std::uint8_t flags;
 };
 
+constexpr auto load32(
+	containers::span<std::byte const, bounded::constant_t<4>> const source
+) -> std::uint32_t {
+	return
+		(std::uint32_t(source[0_bi]) << 0) |
+		(std::uint32_t(source[1_bi]) << 8) |
+		(std::uint32_t(source[2_bi]) << 16) |
+		(std::uint32_t(source[3_bi]) << 24);
+}
+
 auto load_key_words(
 	key_t const & key
 ) -> cv_t {
-	return cv_t{
-		load32(&key[0_bi * 4_bi]),
-		load32(&key[1_bi * 4_bi]),
-		load32(&key[2_bi * 4_bi]),
-		load32(&key[3_bi * 4_bi]),
-		load32(&key[4_bi * 4_bi]),
-		load32(&key[5_bi * 4_bi]),
-		load32(&key[6_bi * 4_bi]),
-		load32(&key[7_bi * 4_bi]),
-	};
+	return containers::to_array(containers::indexed_generate_n(
+		8_bi,
+		[&](auto const index) {
+			constexpr auto size = 4_bi;
+			return load32(containers::span(&key[index * size], size));
+		}
+	));
 }
 
 inline output_t parent_output(
