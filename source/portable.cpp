@@ -306,18 +306,19 @@ export auto compress_xof(
 	block_view const block,
 	std::uint8_t const block_len,
 	std::uint64_t const counter,
-	std::uint8_t const flags,
-	std::uint8_t out[64]
-) -> void {
+	std::uint8_t const flags
+) -> block_t {
 	auto const rows = compress_rows(cv, block, block_len, counter, flags);
 	auto const cv_rows = std::bit_cast<containers::array<row_t, 2_bi>>(cv);
+	auto result = block_t();
 	auto store = [&](bounded::integer<0, 3> const index, row_t const row) {
-		store_words(out + index * bounded::size_of<row_t>, rows[index] ^ row);
+		store_words(containers::data(result) + index * bounded::size_of<row_t>, rows[index] ^ row);
 	};
 	store(0_bi, rows[2_bi]);
 	store(1_bi, rows[3_bi]);
 	store(2_bi, cv_rows[0_bi]);
 	store(3_bi, cv_rows[1_bi]);
+	return result;
 }
 
 // Each vector holds the same word from `lanes` independent inputs, so each lane

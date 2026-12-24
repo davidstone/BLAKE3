@@ -105,15 +105,13 @@ void bench_single_compression_xof(benchmark::State & state) {
 	auto const cv = blake3::cv_t{1, 1, 1, 1, 1, 1, 1, 1};
 	auto input = random_input(blake3::block_length, 0);
 	auto const block = input.get().data();
-	auto out = containers::array<std::uint8_t, blake3::block_length>();
 	for (auto _ : state) {
-		blake3::compress_xof(
+		auto out = blake3::compress_xof(
 			cv,
 			containers::span(reinterpret_cast<std::uint8_t const *>(block), blake3::block_length),
 			length,
 			0,
-			0,
-			out.data()
+			0
 		);
 		benchmark::DoNotOptimize(out);
 	}
