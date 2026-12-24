@@ -336,20 +336,21 @@ export auto compress_xof(
 // runs the plain scalar algorithm. The only shuffles that move words between
 // lanes are the transposes of the message words in and the chaining values out.
 // Returns message word `n` of every input in element `n` of the result
+template<bounded::constant_integer Size>
 auto load_transposed(
-	std::uint8_t const * const * const inputs,
-	bounded::integer<0, bounded::normalize<15_bi * block_length>> const offset,
-	auto const lanes
+	containers::span<std::uint8_t const * const, Size> const inputs,
+	bounded::integer<0, bounded::normalize<15_bi * block_length>> const offset
 ) {
+	constexpr auto lanes = containers::size(inputs);
 	static_assert(16_bi % lanes == 0_bi);
 	auto result = message_t<vec<int(lanes)>>();
 	for (auto const word_block : containers::integer_range(16_bi / lanes)) {
 		auto const word_offset = word_block * lanes;
-		auto rows = containers::to_array(containers::indexed_generate_n(
-			lanes,
-			[&](bounded::integer<0, 15> const lane) {
+		auto rows = containers::to_array(containers::transform(
+			inputs,
+			[&](std::uint8_t const * const input) {
 				return load_words(containers::span(
-					*(inputs + lane) + offset + word_offset * 4_bi,
+					input + offset + word_offset * 4_bi,
 					lanes * bounded::size_of<std::uint32_t>
 				));
 			}
@@ -426,7 +427,7 @@ auto hash_lanes(
 		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
 		}
-		auto const msg = load_transposed(inputs, block * block_length, lanes);
+		auto const msg = load_transposed(containers::span(inputs, lanes), block * block_length);
 		auto state = state_t<vector>{
 			cvs[0_bi],
 			cvs[1_bi],
