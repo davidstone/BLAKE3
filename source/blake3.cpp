@@ -492,7 +492,7 @@ std::size_t compress_subtree_wide(
 //
 // As with compress_subtree_wide(), this function is not used on inputs of 1
 // chunk or less. That's a different codepath.
-inline void compress_subtree_to_parent_node(
+inline auto compress_subtree_to_parent_node(
 	std::uint8_t const * input,
 	bounded::integer<
 		bounded::normalize<chunk_length + 1_bi>,
@@ -501,9 +501,8 @@ inline void compress_subtree_to_parent_node(
 	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
-	std::uint8_t * const out,
 	bool use_tbb
-) {
+) -> block_t {
 	containers::array<std::uint8_t, simd_degree_or_2 * output_length> cv_array;
 	using num_cvs_t = bounded::integer<0, bounded::normalize<simd_degree_or_2>>;
 	auto num_cvs = bounded::assume_in_range<num_cvs_t>(
@@ -546,7 +545,7 @@ inline void compress_subtree_to_parent_node(
 			);
 		}
 	}
-	std::memcpy(out, containers::data(cv_array), std::size_t(2_bi * output_length));
+	return containers::to_array(containers::take(cv_array, block_length));
 }
 
 export struct hasher {
@@ -706,7 +705,7 @@ private:
 	// merge the root node until finalize().
 	//
 	// Solving the first problem requires an additional tool,
-	// compress_subtree_to_parent_node(). That function always returns the top
+	// compress_subtree_to_parent_node. That function always returns the top
 	// *two* chaining values of the subtree it's compressing. We then do lazy
 	// merging with each of them separately, so that the second CV will always
 	// remain unmerged. (That also helps us support extendable output when we're
@@ -806,8 +805,7 @@ private:
 			} else {
 				// This is the high-performance happy path, though getting here depends
 				// on the caller giving us a long enough input.
-				containers::array<std::uint8_t, 2_bi * output_length> cv_pair;
-				compress_subtree_to_parent_node(
+				auto const cv_pair = compress_subtree_to_parent_node(
 					input_bytes,
 					bounded::assume_in_range(
 						subtree_len,
@@ -817,7 +815,6 @@ private:
 					self.key,
 					self.chunk.counter(),
 					self.chunk.flags(),
-					containers::data(cv_pair),
 					use_tbb
 				);
 				self.push_cv(containers::data(cv_pair), self.chunk.counter());
