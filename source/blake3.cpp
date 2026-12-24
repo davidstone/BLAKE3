@@ -661,7 +661,7 @@ private:
 	{
 	}
 
-	// As described in push_cv() below, we do "lazy merging", delaying
+	// As described in `push_cv` below, we do "lazy merging", delaying
 	// merges until right before the next CV is about to be added. This is
 	// different from the reference implementation. Another difference is that we
 	// aren't always merging 1 chunk at a time. Instead, each CV might represent
@@ -719,16 +719,15 @@ private:
 	// hashing an input all-at-once.)
 	auto push_cv(
 		this hasher & self,
-		std::uint8_t const * const new_cv,
+		containers::span<std::uint8_t const, cv_length_t> const new_cv,
 		std::uint64_t chunk_counter
 	) -> void {
 		self.merge_cv_stack(chunk_counter);
-		std::memcpy(
-			containers::data(self.cv_stack) + self.cv_stack_len * std::size_t(output_length),
+		containers::uninitialized_copy_no_overlap(
 			new_cv,
-			std::size_t(output_length)
+			containers::data(self.cv_stack) + self.cv_stack_len * std::size_t(cv_length)
 		);
-		self.cv_stack_len += 1;
+		++self.cv_stack_len;
 	}
 	
 	auto update_base(
@@ -762,7 +761,7 @@ private:
 			if (input_len > 0) {
 				output_t output = self.chunk.output();
 				auto const chunk_cv = output.chaining_value();
-				self.push_cv(containers::data(chunk_cv), self.chunk.counter());
+				self.push_cv(chunk_cv, self.chunk.counter());
 				self.chunk = chunk_state(self.key, self.chunk.counter() + 1, self.chunk.flags());
 			} else {
 				return;
@@ -808,7 +807,7 @@ private:
 				chunk.update(input_bytes, subtree_len);
 				output_t output = chunk.output();
 				auto const cv = output.chaining_value();
-				self.push_cv(containers::data(cv), chunk.counter());
+				self.push_cv(cv, chunk.counter());
 			} else {
 				// This is the high-performance happy path, though getting here depends
 				// on the caller giving us a long enough input.
@@ -824,9 +823,9 @@ private:
 					self.chunk.flags(),
 					use_tbb
 				);
-				self.push_cv(containers::data(cv_pair), self.chunk.counter());
+				self.push_cv(containers::take(cv_pair, cv_length), self.chunk.counter());
 				self.push_cv(
-					containers::data(cv_pair) + output_length,
+					containers::drop(cv_pair, cv_length),
 					self.chunk.counter() + (subtree_chunks / 2)
 				);
 			}

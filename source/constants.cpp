@@ -13,6 +13,8 @@ export constexpr auto output_length = cv_length;
 export constexpr auto block_length = 2_bi * cv_length;
 export constexpr auto chunk_length = 16_bi * block_length;
 
+export using cv_length_t = std::remove_const_t<decltype(cv_length)>;
+
 // Chaining value
 export using cv_t = containers::array<
 	std::uint32_t,
