@@ -27,6 +27,10 @@ constexpr auto max_depth = 64_bi - bounded::log(chunk_length, 2_bi);
 
 export using digest = containers::array<std::byte, output_length>;
 export using key_t = containers::array<std::byte, cv_length>;
+export using seek_t = bounded::integer<
+	0,
+	bounded::builtin_max_value<std::uint64_t>
+>;
 
 // internal flags
 enum blake3_flags {
@@ -69,55 +73,54 @@ struct output_t {
 	
 	auto root_bytes(
 		this output_t const & self,
-		std::uint64_t seek,
-		containers::span<std::byte> out
+		seek_t const seek,
+		containers::span<std::byte> const out
 	) -> void {
-		if (containers::is_empty(out)) {
-			return;
-		}
 		auto out_ptr = reinterpret_cast<std::uint8_t *>(containers::data(out));
-		auto out_len = std::size_t(containers::size(out));
-		std::uint64_t output_block_counter = seek / 64;
-		std::size_t offset_within_block = seek % 64;
-		if (offset_within_block) {
+		auto out_len = containers::size(out);
+		auto output_block_counter = seek / 64_bi;
+		auto const offset_within_block = seek % 64_bi;
+		if (offset_within_block != 0_bi) {
 			auto const wide_buf = compress_xof(
 				self.input_cv,
 				self.block,
 				self.block_len,
-				output_block_counter,
+				std::size_t(output_block_counter),
 				self.flags | ROOT
 			);
-			std::size_t const available_bytes = 64 - offset_within_block;
-			std::size_t const bytes = out_len > available_bytes ? available_bytes : out_len;
-			std::memcpy(out_ptr, containers::data(wide_buf) + offset_within_block, bytes);
+			auto const available_bytes = 64_bi - offset_within_block;
+			auto const bytes = bounded::min(out_len, available_bytes);
+			std::memcpy(out_ptr, containers::data(wide_buf) + offset_within_block, std::size_t(bytes));
 			out_ptr += bytes;
 			out_len -= bytes;
-			output_block_counter += 1;
+			++output_block_counter;
 		}
-		for (auto const n : containers::integer_range(out_len / 64)) {
+		auto const full_blocks = out_len / block_length;
+		auto const block_bytes = full_blocks * block_length;
+		for (auto const n : containers::integer_range(full_blocks)) {
 			containers::uninitialized_copy_no_overlap(
 				compress_xof(
 					self.input_cv,
 					self.block,
 					self.block_len,
-					output_block_counter + n,
+					std::size_t(output_block_counter + n),
 					self.flags | ROOT
 				),
-				out_ptr + 64 * n
+				out_ptr + block_length * n
 			);
 		}
-		output_block_counter += out_len / 64;
-		out_ptr += out_len & -64UZ;
-		out_len -= out_len & -64UZ;
-		if (out_len) {
+		output_block_counter += full_blocks;
+		out_ptr += block_bytes;
+		out_len -= block_bytes;
+		if (out_len != 0_bi) {
 			auto const wide_buf = compress_xof(
 				self.input_cv,
 				self.block,
 				self.block_len,
-				output_block_counter,
+				std::size_t(output_block_counter),
 				self.flags | ROOT
 			);
-			std::memcpy(out_ptr, containers::data(wide_buf), out_len);
+			std::memcpy(out_ptr, containers::data(wide_buf), std::size_t(out_len));
 		}
 	}
 
@@ -581,7 +584,7 @@ export struct hasher {
 	
 	auto finalize_seek(
 		this hasher const & self,
-		std::uint64_t seek,
+		seek_t const seek,
 		containers::span<std::byte> const out
 	) -> void {
 		// Explicitly checking for zero avoids causing UB by passing a null pointer
@@ -627,12 +630,12 @@ export struct hasher {
 	}
 	
 	auto finalize(this hasher const & self, containers::span<std::byte> const out) -> void {
-		self.finalize_seek(0, out);
+		self.finalize_seek(0_bi, out);
 	}
 	
 	auto finalize(this hasher const & self) -> digest {
 		digest out;
-		self.finalize_seek(0, out);
+		self.finalize_seek(0_bi, out);
 		return out;
 	}
 	
