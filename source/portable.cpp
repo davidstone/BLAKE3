@@ -462,7 +462,7 @@ auto hash_lanes(
 		input += block_length;
 		block_flags = flags;
 	}
-	store_cv_words(out, cv);
+	containers::uninitialized_copy_no_overlap(store_cv_words(cv), out);
 }
 
 export auto hash_many(

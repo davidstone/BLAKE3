@@ -39,8 +39,6 @@ enum blake3_flags {
 	DERIVE_KEY_MATERIAL = 1 << 6,
 };
 
-using cv_bytes_t = containers::array<std::uint8_t, cv_length>;
-
 struct output_t {
 	explicit output_t(
 		cv_t const & input_cv_,
@@ -66,9 +64,7 @@ struct output_t {
 	auto chaining_value(this output_t const & self) -> cv_bytes_t {
 		auto cv_words = self.input_cv;
 		compress_in_place(cv_words, self.block, self.block_len, self.counter, self.flags);
-		auto cv = cv_bytes_t();
-		store_cv_words(containers::data(cv), cv_words);
-		return cv;
+		return store_cv_words(cv_words);
 	}
 	
 	auto root_bytes(

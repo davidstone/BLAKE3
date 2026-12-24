@@ -19,18 +19,30 @@ export inline auto load32(void const * src) -> std::uint32_t {
 		(static_cast<std::uint32_t>(p[3]) << 24);
 }
 
-export inline auto store32(void * dst, std::uint32_t w) -> void {
-	std::uint8_t * p = static_cast<std::uint8_t *>(dst);
-	p[0] = static_cast<std::uint8_t>(w >> 0);
-	p[1] = static_cast<std::uint8_t>(w >> 8);
-	p[2] = static_cast<std::uint8_t>(w >> 16);
-	p[3] = static_cast<std::uint8_t>(w >> 24);
-}
+constexpr auto store32 = [](std::uint32_t const w) -> containers::array<std::uint8_t, 4_bi> {
+	return containers::array{
+		std::uint8_t(w >> 0),
+		std::uint8_t(w >> 8),
+		std::uint8_t(w >> 16),
+		std::uint8_t(w >> 24),
+	};
+};
 
-export inline auto store_cv_words(std::uint8_t * __restrict bytes_out, cv_t const & cv) -> void {
-	for (auto const n : containers::integer_range(8_bi)) {
-		store32(bytes_out + 4_bi * n, cv[n]);
+export constexpr auto store_cv_words(cv_t const cv) -> cv_bytes_t {
+	// This is equivalent to
+	#if 0
+		return containers::to_array(containers::join(containers::transform(
+			cv,
+			store32
+		)));
+	#endif
+	// except that currently does not optimize well
+	auto result = cv_bytes_t();
+	auto out = containers::data(result);
+	for (auto const value : cv) {
+		out = containers::uninitialized_copy_no_overlap(store32(value), out);
 	}
+	return result;
 }
 
 } // namespace blake3
