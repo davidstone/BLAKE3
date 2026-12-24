@@ -39,11 +39,10 @@ constexpr auto byteswap(vec<lanes> const x) -> vec<lanes> {
 		(x >> 24);
 }
 
-auto load_words(std::uint8_t const * const source, auto const lanes) -> vec<int(lanes)> {
-	auto const result = containers::indirect_bit_cast<vec<int(lanes)>>(containers::span(
-		reinterpret_cast<std::byte const *>(source),
-		lanes * bounded::size_of<std::uint32_t>
-	));
+template<bounded::constant_integer Size>
+auto load_words(containers::span<std::uint8_t const, Size> const source) {
+	using result_t = vec<int(containers::size(source) / bounded::size_of<std::uint32_t>)>;
+	auto const result = containers::indirect_bit_cast<result_t>(source);
 	if constexpr (std::endian::native == std::endian::big) {
 		return byteswap(result);
 	} else {
@@ -337,7 +336,10 @@ auto load_transposed(
 		auto rows = containers::to_array(containers::indexed_generate_n(
 			lanes,
 			[&](bounded::integer<0, 15> const lane) {
-				return load_words(*(inputs + lane) + offset + word_offset * 4_bi, lanes);
+				return load_words(containers::span(
+					*(inputs + lane) + offset + word_offset * 4_bi,
+					lanes * bounded::size_of<std::uint32_t>
+				));
 			}
 		));
 		transpose(rows);
