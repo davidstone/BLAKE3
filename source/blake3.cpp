@@ -39,6 +39,8 @@ enum blake3_flags {
 	DERIVE_KEY_MATERIAL = 1 << 6,
 };
 
+using cv_bytes_t = containers::array<std::uint8_t, cv_length>;
+
 struct output_t {
 	explicit output_t(
 		cv_t const & input_cv_,
@@ -61,10 +63,12 @@ struct output_t {
 	// interface handles both user input and parent node blocks, so it accepts
 	// bytes. For that reason, chaining values in the CV stack are represented as
 	// bytes.
-	auto chaining_value(this output_t const & self, std::uint8_t cv[32]) -> void {
+	auto chaining_value(this output_t const & self) -> cv_bytes_t {
 		auto cv_words = self.input_cv;
 		compress_in_place(cv_words, self.block, self.block_len, self.counter, self.flags);
-		store_cv_words(cv, cv_words);
+		auto cv = cv_bytes_t();
+		store_cv_words(containers::data(cv), cv_words);
+		return cv;
 	}
 	
 	auto root_bytes(
@@ -312,8 +316,10 @@ inline std::size_t compress_chunks_parallel(
 		std::uint64_t counter = chunk_counter + static_cast<std::uint64_t>(chunks_array_len);
 		auto chunk = chunk_state(key, counter, flags);
 		chunk.update(&input[std::size_t(input_position)], std::size_t(input_len - input_position));
-		output_t output = chunk.output();
-		output.chaining_value(out + chunks_array_len * output_length);
+		containers::uninitialized_copy_no_overlap(
+			chunk.output().chaining_value(),
+			out + chunks_array_len * output_length
+		);
 		return std::size_t(chunks_array_len) + 1;
 	} else {
 		return std::size_t(chunks_array_len);
@@ -598,12 +604,10 @@ export struct hasher {
 			);
 		while (cvs_remaining > 0) {
 			cvs_remaining -= 1;
-			auto parent_block = block_t();
-			containers::uninitialized_copy_no_overlap(
+			auto const parent_block = containers::to_array(containers::concatenate_view(
 				containers::span(&self.cv_stack[cvs_remaining * cv_length], cv_length),
-				containers::begin(parent_block)
-			);
-			output.chaining_value(containers::data(parent_block) + cv_length);
+				output.chaining_value()
+			));
 			output = parent_output(parent_block, self.key, self.chunk.flags());
 		}
 		output.root_bytes(seek, out);
@@ -650,7 +654,7 @@ private:
 				self.key,
 				self.chunk.flags()
 			);
-			output.chaining_value(parent_node);
+			containers::uninitialized_copy_no_overlap(output.chaining_value(), parent_node);
 			self.cv_stack_len -= 1;
 		}
 	}
@@ -689,7 +693,7 @@ private:
 	// hashing an input all-at-once.)
 	auto push_cv(
 		this hasher & self,
-		std::uint8_t * const new_cv,
+		std::uint8_t const * const new_cv,
 		std::uint64_t chunk_counter
 	) -> void {
 		self.merge_cv_stack(chunk_counter);
@@ -727,9 +731,8 @@ private:
 			// chunk and proceed. In this case we know it's not the root.
 			if (input_len > 0) {
 				output_t output = self.chunk.output();
-				std::uint8_t chunk_cv[32];
-				output.chaining_value(chunk_cv);
-				self.push_cv(chunk_cv, self.chunk.counter());
+				auto const chunk_cv = output.chaining_value();
+				self.push_cv(containers::data(chunk_cv), self.chunk.counter());
 				self.chunk = chunk_state(self.key, self.chunk.counter() + 1, self.chunk.flags());
 			} else {
 				return;
@@ -774,9 +777,8 @@ private:
 				auto chunk = chunk_state(self.key, self.chunk.counter(), self.chunk.flags());
 				chunk.update(input_bytes, subtree_len);
 				output_t output = chunk.output();
-				std::uint8_t cv[std::size_t(output_length)];
-				output.chaining_value(cv);
-				self.push_cv(cv, chunk.counter());
+				auto const cv = output.chaining_value();
+				self.push_cv(containers::data(cv), chunk.counter());
 			} else {
 				// This is the high-performance happy path, though getting here depends
 				// on the caller giving us a long enough input.
