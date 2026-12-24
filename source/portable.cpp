@@ -364,32 +364,30 @@ auto load_transposed(
 }
 
 template<int lanes>
-auto store_transposed(
-	containers::array<vec<lanes>, 8_bi> const & cvs,
-	std::uint8_t * const out
-) -> void {
+auto transpose_cvs(
+	containers::array<vec<lanes>, 8_bi> const & cvs
+) -> containers::array<cv_bytes_t, bounded::constant<lanes>> {
 	constexpr auto size = bounded::min(bounded::constant<lanes>, 8_bi);
 	static constexpr auto lane_blocks = bounded::index_sequence_struct(bounded::constant<lanes> / size);
+	auto result = containers::array<vec<int(size)>, bounded::constant<lanes>, 8_bi / size>();
 	for (auto const word_block : containers::integer_range(8_bi / size)) {
-		auto const word_offset = word_block * size;
 		template for (constexpr auto lane_block : lane_blocks) {
 			constexpr auto lane_offset = lane_block * size;
 			auto rows = containers::array<vec<int(size)>, size>();
 			for (auto const n : containers::integer_range(size)) {
-				rows[n] = slice(cvs[word_offset + n], lane_offset, size);
+				rows[n] = slice(cvs[word_block * size + n], lane_offset, size);
 			}
 			transpose(rows);
 			for (auto const n : containers::integer_range(size)) {
-				store_words(
-					containers::span(
-						out + (lane_offset + n) * output_length + word_offset * 4_bi,
-						bounded::constant<sizeof(rows[n])>
-					),
-					rows[n]
-				);
+				auto & row = rows[n];
+				if constexpr (std::endian::native == std::endian::big) {
+					row = byteswap(row);
+				}
+				result[lane_offset + n][word_block] = row;
 			}
 		}
 	}
+	return std::bit_cast<containers::array<cv_bytes_t, bounded::constant<lanes>>>(result);
 }
 
 auto counter_words(
@@ -416,7 +414,7 @@ auto hash_lanes(
 	std::uint8_t const flags,
 	std::uint8_t const flags_start,
 	std::uint8_t const flags_end,
-	std::uint8_t * const out,
+	std::uint8_t * out,
 	bounded::constant_integer auto const lanes
 ) -> void {
 	using vector = vec<int(lanes)>;
@@ -455,7 +453,9 @@ auto hash_lanes(
 		}
 		block_flags = flags;
 	}
-	store_transposed(cvs, out);
+	for (auto const & cv : transpose_cvs(cvs)) {
+		out = containers::uninitialized_copy_no_overlap(cv, out);
+	}
 }
 
 auto hash_lanes(
