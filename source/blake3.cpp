@@ -276,9 +276,8 @@ private:
 };
 
 // Use SIMD parallelism to hash up to simd_degree chunks at the same time
-// on a single thread. Write out the chunk chaining values and return the
-// number of chunks hashed. These chunks are never the root and never empty;
-// those cases use a different codepath.
+// on a single thread. Write out the chunk chaining values. These chunks are
+// never the root and never empty; those cases use a different codepath.
 inline auto compress_chunks_parallel(
 	std::uint8_t const * input,
 	bounded::integer<2, bounded::normalize<simd_degree>> const num_chunks,
@@ -306,9 +305,8 @@ inline auto compress_chunks_parallel(
 }
 
 // Use SIMD parallelism to hash up to simd_degree parents at the same time
-// on a single thread. Write out the parent chaining values and return the
-// number of parents hashed. These parents are never the root and never empty;
-// those cases use a different codepath.
+// on a single thread. Write out the parent chaining values. These parents are
+// never the root and never empty; those cases use a different codepath.
 template<containers::array_size_type<cv_bytes_t> capacity>
 inline auto compress_parents_parallel(
 	containers::array<cv_bytes_t, capacity> const & child_chaining_values,
@@ -344,19 +342,19 @@ inline auto compress_parents_parallel(
 	);
 }
 
-// The wide helper function returns (writes out) an array of chaining values
+// The wide helper function writes out an array of
+// `bounded::min(num_chunks, simd_degree)` chaining values. The reason for
 // and returns the length of that array. The number of chaining values returned
 // is at most simd_degree. It is exactly simd_degree if the input is a
 // power-of-2 number of chunks that is at least simd_degree. The reason for
 // maintaining a wide array of chaining values going back up the tree, is to
 // allow the implementation to hash as many parents in parallel as possible.
 //
-// Because simd_degree is at least 2, this function returns at least 2 outputs
-// for any input longer than 1 chunk. This guarantees that this function doesn't
-// perform the root compression. (If it did, it would use the wrong flags, and
-// also we wouldn't be able to implement extendable output.) Note that this
-// function is not used when the whole input is only 1 chunk long; that's a
-// different codepath.
+// Because num_chunks and simd_degree are at least 2, this function writes at
+// least 2 outputs. This guarantees that this function doesn't perform the root
+// compression. (If it did, it would use the wrong flags, and also we wouldn't
+// be able to implement extendable output.) Note that this function is not used
+// when the whole input is only 1 chunk long; that's a different codepath.
 auto compress_subtree_wide(
 	std::uint8_t const * input,
 	num_chunks_t const num_chunks,
@@ -747,7 +745,7 @@ private:
 		// state. In that case, also do a final merge loop to make sure the subtree
 		// stack doesn't contain any unmerged pairs. The remaining input means we
 		// know these merges are non-root. This merge loop isn't strictly necessary
-		// here, because push_chunk_cv already does its own merge loop, but it
+		// here, because push_cv already does its own merge loop, but it
 		// simplifies finalize below.
 		if (input_len > 0) {
 			self.chunk.update(input_bytes, input_len);
