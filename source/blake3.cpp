@@ -177,6 +177,12 @@ using num_chunks_t = bounded::integer<
 	bounded::normalize<containers::maximum_array_size<std::uint8_t> / chunk_length>
 >;
 
+// Up to one chunk of input
+using chunk_view = containers::span<
+	std::uint8_t const,
+	bounded::integer<0, bounded::normalize<chunk_length>>
+>;
+
 struct chunk_state {
 	explicit constexpr chunk_state(cv_t const key, std::uint64_t const counter_, std::uint8_t const flags_):
 		cv(key),
@@ -199,16 +205,13 @@ struct chunk_state {
 		self.m_counter += value;
 	}
 
-	auto fill_buf(
-		this chunk_state & self,
-		std::uint8_t const * input,
-		std::size_t input_len
-	) -> std::size_t {
-		auto const take = bounded::min(std::size_t(block_length) - self.buf_len, input_len);
-		auto const dest = containers::data(self.buf) + self.buf_len;
-		std::memcpy(dest, input, take);
-		self.buf_len += static_cast<std::uint8_t>(take);
-		return take;
+	// Returns the input that did not fit
+	auto fill_buf(this chunk_state & self, chunk_view const input) -> chunk_view {
+		auto const available = containers::drop(self.buf, bounded::integer(self.buf_len));
+		auto const bytes = containers::take(input, containers::size(available));
+		containers::uninitialized_copy_no_overlap(bytes, containers::begin(available));
+		self.buf_len += static_cast<std::uint8_t>(containers::size(bytes));
+		return containers::drop(input, containers::size(bytes));
 	}
 	
 	auto maybe_start_flag(this chunk_state const & self) -> std::uint8_t {
@@ -219,16 +222,10 @@ struct chunk_state {
 		}
 	}
 
-	auto update(
-		this chunk_state & self,
-		std::uint8_t const * input,
-		std::size_t input_len
-	) -> void {
+	auto update(this chunk_state & self, chunk_view input) -> void {
 		if (self.buf_len > 0) {
-			std::size_t take = self.fill_buf(input, input_len);
-			input += take;
-			input_len -= take;
-			if (input_len > 0) {
+			input = self.fill_buf(input);
+			if (!containers::is_empty(input)) {
 				compress_in_place(
 					self.cv,
 					self.buf,
@@ -245,20 +242,19 @@ struct chunk_state {
 			}
 		}
 	
-		while (input_len > block_length) {
+		while (containers::size(input) > block_length) {
 			compress_in_place(
 				self.cv,
-				block_view(input, block_length),
+				block_view(containers::begin(input), block_length),
 				std::size_t(block_length),
 				self.counter(),
 				self.flags() | self.maybe_start_flag()
 			);
 			self.blocks_compressed += 1;
-			input += block_length;
-			input_len -= block_length;
+			input = containers::drop(input, block_length);
 		}
 	
-		self.fill_buf(input, input_len);
+		self.fill_buf(input);
 	}
 	
 	auto output(this chunk_state const & self) -> output_t {
@@ -661,7 +657,10 @@ private:
 			if (take > input_len) {
 				take = input_len;
 			}
-			self.chunk.update(input_bytes, take);
+			self.chunk.update(containers::span(
+				input_bytes,
+				bounded::assume_in_range(take, 0_bi, chunk_length)
+			));
 			input_bytes += take;
 			input_len -= take;
 			if (input_len == 0) {
@@ -712,7 +711,7 @@ private:
 			BOUNDED_ASSERT(subtree_len >= chunk_length);
 			if (subtree_len == chunk_length) {
 				auto chunk = chunk_state(self.key, self.chunk.counter(), self.chunk.flags());
-				chunk.update(input_bytes, std::uint64_t(chunk_length));
+				chunk.update(containers::span(input_bytes, chunk_length));
 				output_t output = chunk.output();
 				auto const cv = output.chaining_value();
 				self.push_cv(cv, chunk.counter());
@@ -745,7 +744,10 @@ private:
 		// here, because push_cv already does its own merge loop, but it
 		// simplifies finalize below.
 		if (input_len > 0) {
-			self.chunk.update(input_bytes, input_len);
+			self.chunk.update(containers::span(
+				input_bytes,
+				bounded::assume_in_range(input_len, 0_bi, chunk_length)
+			));
 			self.merge_cv_stack(self.chunk.counter());
 		}
 	}
