@@ -1,5 +1,6 @@
 module;
 
+#include <bounded/assert.hpp>
 #include <bounded/conditional.hpp>
 
 export module blake3.blake3;
@@ -19,15 +20,15 @@ using namespace bounded::literal;
 
 namespace blake3 {
 
-// There are some places where we want a static size that's equal to the
-// simd_degree, but also at least 2.
-constexpr auto simd_degree_or_2 = bounded::max(simd_degree, 2_bi);
+static_assert(bounded::is_power_of_2(simd_degree));
+static_assert(simd_degree >= 2_bi);
+static_assert(bounded::is_power_of_2(chunk_length));
 
 // Has room for the most chaining values that `compress_subtree_wide` can write,
 // which can be more than it does write
 using wide_cvs_t = containers::span<
 	cv_bytes_t,
-	std::remove_const_t<decltype(simd_degree_or_2)>
+	std::remove_const_t<decltype(simd_degree)>
 >;
 
 constexpr auto max_depth = 64_bi - bounded::log(chunk_length, 2_bi);
@@ -173,29 +174,10 @@ inline output_t parent_output(
 	return output_t(key, block, std::size_t(block_length), 0, flags | PARENT);
 }
 
-template<typename T>
-using power_2_t = bounded::integer<
-	1,
-	bounded::normalize<std::bit_floor(std::size_t(numeric_traits::max_value<T>))>
+using wide_input_len_t = bounded::integer<
+	bounded::normalize<2_bi * chunk_length>,
+	bounded::normalize<containers::maximum_array_size<std::uint8_t>>
 >;
-// Largest power of two less than or equal to x. As a special case, returns 1
-// when x is 0.
-template<typename T>
-inline auto round_down_to_power_of_2(T const x) -> power_2_t<T> {
-	return bounded::assume_in_range<power_2_t<T>>(std::bit_floor(x == 0_bi ? 1 : std::size_t(x)));
-}
-
-using wide_input_len_t = bounded::integer<1, bounded::normalize<containers::maximum_array_size<std::uint8_t>>>;
-
-// Given some input larger than one chunk, return the number of bytes that
-// should go in the left subtree. This is the largest power-of-2 number of
-// chunks that leaves at least 1 byte for the right subtree.
-inline auto left_subtree_len(wide_input_len_t const input_len) {
-	// Subtract 1 to reserve at least one byte for the right side. input_len
-	// should always be greater than chunk_length.
-	auto const full_chunks = (input_len - 1_bi) / chunk_length;
-	return round_down_to_power_of_2(full_chunks) * chunk_length;
-}
 
 struct chunk_state {
 	explicit constexpr chunk_state(cv_t const key, std::uint64_t const counter_, std::uint8_t const flags_):
@@ -387,38 +369,31 @@ inline std::size_t compress_parents_parallel(
 
 // The wide helper function returns (writes out) an array of chaining values
 // and returns the length of that array. The number of chaining values returned
-// is the dynamically detected SIMD degree, at most simd_degree. Or fewer,
-// if the input is shorter than that many chunks. The reason for maintaining a
-// wide array of chaining values going back up the tree, is to allow the
-// implementation to hash as many parents in parallel as possible.
+// is at most simd_degree. It is exactly simd_degree if the input is a
+// power-of-2 number of chunks that is at least simd_degree. The reason for
+// maintaining a wide array of chaining values going back up the tree, is to
+// allow the implementation to hash as many parents in parallel as possible.
 //
-// As a special case when the SIMD degree is 1, this function will still return
-// at least 2 outputs. This guarantees that this function doesn't perform the
-// root compression. (If it did, it would use the wrong flags, and also we
-// wouldn't be able to implement extendable output.) Note that this function is
-// not used when the whole input is only 1 chunk long; that's a different
-// codepath.
-//
-// Why not just have the caller split the input on the first update(), instead
-// of implementing this special rule? Because we don't want to limit SIMD or
-// multi-threading parallelism for that update().
+// Because simd_degree is at least 2, this function returns at least 2 outputs
+// for any input longer than 1 chunk. This guarantees that this function doesn't
+// perform the root compression. (If it did, it would use the wrong flags, and
+// also we wouldn't be able to implement extendable output.) Note that this
+// function is not used when the whole input is only 1 chunk long; that's a
+// different codepath.
 std::size_t compress_subtree_wide(
 	std::uint8_t const * input,
-	wide_input_len_t const input_len,
+	wide_input_len_t const initial_input_length,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
 	wide_cvs_t const out,
 	bool use_tbb
 ) {
-	// Note that the single chunk case does *not* bump the SIMD degree up to 2
-	// when it is 1. If this implementation adds multi-threading in the future,
-	// this gives us the option of multi-threading even the 2-chunk case, which
-	// can help performance on smaller platforms.
-	if (input_len <= simd_degree * chunk_length) {
+	BOUNDED_ASSERT(bounded::is_power_of_2(initial_input_length));
+	if (initial_input_length <= simd_degree * chunk_length) {
 		return compress_chunks_parallel(
 			input,
-			bounded::decrease_max<bounded::normalize<simd_degree * chunk_length>>(input_len),
+			bounded::assume_less_equal(initial_input_length, simd_degree * chunk_length),
 			key,
 			chunk_counter,
 			flags,
@@ -426,68 +401,46 @@ std::size_t compress_subtree_wide(
 		);
 	}
 
-	// With more than simd_degree chunks, we need to recurse. Start by dividing
-	// the input into left and right subtrees. (Note that this is only optimal
-	// as long as the SIMD degree is a power of 2. If we ever get a SIMD degree
-	// of 3 or something, we'll need a more complicated strategy.)
-	auto const left_input_len = left_subtree_len(input_len);
-	auto const right_input_len = bounded::increase_min<1>(input_len - left_input_len);
-	std::uint8_t const * right_input = &input[std::size_t(left_input_len)];
-	std::uint64_t right_chunk_counter =
-		chunk_counter + static_cast<std::uint64_t>(left_input_len / chunk_length);
+	auto const input_length = bounded::assume_greater_equal(
+		initial_input_length,
+		simd_degree * chunk_length * 2_bi
+	);
 
-	// Make space for the child outputs. Here we use simd_degree_or_2 to
-	// account for the special case of returning 2 outputs when the SIMD degree
-	// is 1.
-	containers::array<cv_bytes_t, 2_bi * simd_degree_or_2> cv_array;
-	auto const left_cvs = wide_cvs_t(containers::take(cv_array, simd_degree_or_2));
-	auto const right_cvs = wide_cvs_t(containers::drop(cv_array, simd_degree_or_2));
+	auto const half_length = input_length / 2_bi;
+	auto const right_input = input + half_length;
+	auto const right_chunk_counter = chunk_counter + std::uint64_t(half_length / chunk_length);
+
+	// Make space for the child outputs.
+	containers::array<cv_bytes_t, 2_bi * simd_degree> cv_array;
 
 	// Recurse!
-	auto left_n = 0UZ;
-	auto right_n = 0UZ;
-
 	auto left = [&] noexcept {
-		left_n = compress_subtree_wide(
+		auto const left_n = compress_subtree_wide(
 			input,
-			left_input_len,
+			half_length,
 			key,
 			chunk_counter,
 			flags,
-			left_cvs,
+			containers::take(cv_array, simd_degree),
 			use_tbb
 		);
+		BOUNDED_ASSERT(left_n == simd_degree);
 	};
 	auto right = [&] noexcept {
-		right_n = compress_subtree_wide(
+		auto const right_n = compress_subtree_wide(
 			right_input,
-			right_input_len,
+			half_length,
 			key,
 			right_chunk_counter,
 			flags,
-			right_cvs,
+			containers::drop(cv_array, simd_degree),
 			use_tbb
 		);
+		BOUNDED_ASSERT(right_n == simd_degree);
 	};
 	invoke_maybe_parallel(left, right, use_tbb);
 
-	// The special case again. If simd_degree=1, then we'll have left_n=1 and
-	// right_n=1. Rather than compressing them into a single output, return
-	// them directly, to make sure we always have at least two outputs.
-	if (left_n == 1) {
-		containers::uninitialized_copy_no_overlap(
-			containers::take(cv_array, 2_bi),
-			containers::begin(out)
-		);
-		return 2;
-	}
-
-	// Otherwise, do one layer of parent node compression.
-	auto const num_chaining_values = bounded::assume_in_range(
-		left_n + right_n,
-		2_bi,
-		simd_degree_or_2 * 2_bi
-	);
+	constexpr auto num_chaining_values = simd_degree * 2_bi;
 	return compress_parents_parallel(
 		cv_array,
 		num_chaining_values,
@@ -509,17 +462,14 @@ std::size_t compress_subtree_wide(
 // chunk or less. That's a different codepath.
 inline auto compress_subtree_to_parent_node(
 	std::uint8_t const * input,
-	bounded::integer<
-		bounded::normalize<chunk_length + 1_bi>,
-		bounded::normalize<containers::maximum_array_size<std::uint8_t>>
-	> const input_len,
+	wide_input_len_t const input_len,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
 	bool use_tbb
 ) -> containers::array<cv_bytes_t, 2_bi> {
-	containers::array<cv_bytes_t, simd_degree_or_2> cv_array;
-	using num_cvs_t = bounded::integer<0, bounded::normalize<simd_degree_or_2>>;
+	containers::array<cv_bytes_t, simd_degree> cv_array;
+	using num_cvs_t = bounded::integer<2, bounded::normalize<simd_degree>>;
 	auto num_cvs = bounded::assume_in_range<num_cvs_t>(
 		compress_subtree_wide(
 			input,
@@ -531,33 +481,21 @@ inline auto compress_subtree_to_parent_node(
 			use_tbb
 		)
 	);
-	// The following loop never executes when simd_degree_or_2 is 2, because
-	// as we just asserted, num_cvs will always be <=2 in that case. But GCC
-	// (particularly GCC 8.5) can't tell that it never executes, and if NDEBUG is
-	// set then it emits incorrect warnings here. We tried a few different
-	// hacks to silence these, but in the end our hacks just produced different
-	// warnings (see https://github.com/BLAKE3-team/BLAKE3/pull/380). Out of
-	// desperation, we ifdef out this entire loop when we know it's not needed.
-	if constexpr (simd_degree_or_2 > 2_bi) {
-		// If simd_degree_or_2 is greater than 2 and there's enough input,
-		// compress_subtree_wide() returns more than 2 chaining values. Condense
-		// them into 2 by forming parent nodes repeatedly.
-		containers::array<cv_bytes_t, simd_degree_or_2 / 2_bi> out_array;
-		while (num_cvs > 2) {
-			num_cvs = bounded::assume_in_range<num_cvs_t>(
-				compress_parents_parallel(
-					cv_array,
-					bounded::increase_min<2>(num_cvs),
-					key,
-					flags,
-					out_array
-				)
-			);
-			containers::uninitialized_copy_no_overlap(
-				containers::take(out_array, num_cvs),
-				containers::begin(cv_array)
-			);
-		}
+	containers::array<cv_bytes_t, simd_degree / 2_bi> out_array;
+	while (num_cvs != 2_bi) {
+		num_cvs = bounded::assume_in_range<num_cvs_t>(
+			compress_parents_parallel(
+				cv_array,
+				num_cvs,
+				key,
+				flags,
+				out_array
+			)
+		);
+		containers::uninitialized_copy_no_overlap(
+			containers::take(out_array, num_cvs),
+			containers::begin(cv_array)
+		);
 	}
 	return containers::to_array(containers::take(cv_array, 2_bi));
 }
@@ -822,7 +760,7 @@ private:
 					input_bytes,
 					bounded::assume_in_range(
 						subtree_len,
-						chunk_length + 1_bi,
+						2_bi * chunk_length,
 						bounded::constant<containers::maximum_array_size<std::uint8_t>>
 					),
 					self.key,
