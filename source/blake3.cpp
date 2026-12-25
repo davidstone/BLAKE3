@@ -716,9 +716,10 @@ private:
 			// The shrunken subtree_len might now be 1 chunk long. If so, hash that one
 			// chunk by itself. Otherwise, compress the subtree into a pair of CVs.
 			std::uint64_t subtree_chunks = subtree_len / std::uint64_t(chunk_length);
-			if (subtree_len <= chunk_length) {
+			BOUNDED_ASSERT(subtree_len >= chunk_length);
+			if (subtree_len == chunk_length) {
 				auto chunk = chunk_state(self.key, self.chunk.counter(), self.chunk.flags());
-				chunk.update(input_bytes, subtree_len);
+				chunk.update(input_bytes, std::uint64_t(chunk_length));
 				output_t output = chunk.output();
 				auto const cv = output.chaining_value();
 				self.push_cv(cv, chunk.counter());
