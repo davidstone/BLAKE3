@@ -53,7 +53,7 @@ struct output_t {
 	explicit output_t(
 		cv_t const & input_cv_,
 		block_view const block_,
-		std::uint8_t block_len_,
+		containers::count_type<block_t> const block_len_,
 		std::uint64_t counter_,
 		std::uint8_t flags_
 	):
@@ -138,7 +138,7 @@ private:
 	cv_t input_cv;
 	std::uint64_t counter;
 	block_t block;
-	std::uint8_t block_len;
+	containers::count_type<block_t> block_len;
 	std::uint8_t flags;
 };
 
@@ -169,7 +169,7 @@ inline output_t parent_output(
 	cv_t const & key,
 	std::uint8_t flags
 ) {
-	return output_t(key, block, std::size_t(block_length), 0, flags | PARENT);
+	return output_t(key, block, block_length, 0, flags | PARENT);
 }
 
 using num_chunks_t = bounded::integer<
@@ -192,7 +192,7 @@ struct chunk_state {
 	}
 
 	auto len(this chunk_state const & self) -> std::size_t {
-		return std::size_t(block_length) * self.blocks_compressed + self.buf_len;
+		return std::size_t(block_length) * self.blocks_compressed + std::size_t(self.buf_len);
 	}
 
 	auto flags(this chunk_state const & self) -> std::uint8_t {
@@ -207,10 +207,10 @@ struct chunk_state {
 
 	// Returns the input that did not fit
 	auto fill_buf(this chunk_state & self, chunk_view const input) -> chunk_view {
-		auto const available = containers::drop(self.buf, bounded::integer(self.buf_len));
+		auto const available = containers::drop(self.buf, self.buf_len);
 		auto const bytes = containers::take(input, containers::size(available));
 		containers::uninitialized_copy_no_overlap(bytes, containers::begin(available));
-		self.buf_len += static_cast<std::uint8_t>(containers::size(bytes));
+		self.buf_len += containers::size(bytes);
 		return containers::drop(input, containers::size(bytes));
 	}
 	
@@ -223,18 +223,18 @@ struct chunk_state {
 	}
 
 	auto update(this chunk_state & self, chunk_view input) -> void {
-		if (self.buf_len > 0) {
+		if (self.buf_len > 0_bi) {
 			input = self.fill_buf(input);
 			if (!containers::is_empty(input)) {
 				compress_in_place(
 					self.cv,
 					self.buf,
-					std::size_t(block_length),
+					block_length,
 					self.counter(),
 					self.flags() | self.maybe_start_flag()
 				);
 				self.blocks_compressed += 1;
-				self.buf_len = 0;
+				self.buf_len = 0_bi;
 				containers::copy(
 					containers::repeat_n(block_length, std::uint8_t(0)),
 					containers::begin(self.buf)
@@ -246,7 +246,7 @@ struct chunk_state {
 			compress_in_place(
 				self.cv,
 				block_view(containers::begin(input), block_length),
-				std::size_t(block_length),
+				block_length,
 				self.counter(),
 				self.flags() | self.maybe_start_flag()
 			);
@@ -266,7 +266,7 @@ private:
 	cv_t cv;
 	std::uint64_t m_counter;
 	block_t buf = {};
-	std::uint8_t buf_len = 0;
+	containers::count_type<block_t> buf_len = 0_bi;
 	std::uint8_t blocks_compressed = 0;
 	std::uint8_t m_flags;
 };

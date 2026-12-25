@@ -81,7 +81,6 @@ bounded::integer<64, bounded::normalize<blake3::simd_degree * 1024_bi * 1024_bi>
 }
 
 void bench_single_compression(benchmark::State & state) {
-	constexpr auto length = static_cast<std::uint8_t>(blake3::block_length);
 	auto cv = blake3::cv_t{1, 1, 1, 1, 1, 1, 1, 1};
 	auto input = random_input(blake3::block_length, 0);
 	auto const block = input.get().data();
@@ -89,7 +88,7 @@ void bench_single_compression(benchmark::State & state) {
 		blake3::compress_in_place(
 			cv,
 			containers::span(reinterpret_cast<std::uint8_t const *>(block), blake3::block_length),
-			length,
+			blake3::block_length,
 			0,
 			0
 		);
@@ -99,7 +98,6 @@ void bench_single_compression(benchmark::State & state) {
 }
 
 void bench_single_compression_xof(benchmark::State & state) {
-	constexpr auto length = static_cast<std::uint8_t>(blake3::block_length);
 	auto const cv = blake3::cv_t{1, 1, 1, 1, 1, 1, 1, 1};
 	auto input = random_input(blake3::block_length, 0);
 	auto const block = input.get().data();
@@ -107,7 +105,7 @@ void bench_single_compression_xof(benchmark::State & state) {
 		auto out = blake3::compress_xof(
 			cv,
 			containers::span(reinterpret_cast<std::uint8_t const *>(block), blake3::block_length),
-			length,
+			blake3::block_length,
 			0,
 			0
 		);

@@ -267,7 +267,7 @@ inline auto round_fn_rows(rows_t & rows, block_words_t const & block_words) -> v
 [[gnu::always_inline]] inline auto compress_rows(
 	cv_t const & cv,
 	block_view const block,
-	std::uint8_t const block_len,
+	containers::count_type<block_t> const block_len,
 	std::uint64_t const counter,
 	std::uint8_t const flags
 ) -> rows_t {
@@ -297,7 +297,7 @@ inline auto round_fn_rows(rows_t & rows, block_words_t const & block_words) -> v
 export auto compress_in_place(
 	cv_t & cv,
 	block_view const block,
-	std::uint8_t const block_len,
+	containers::count_type<block_t> const block_len,
 	std::uint64_t const counter,
 	std::uint8_t const flags
 ) -> void {
@@ -312,7 +312,7 @@ export auto compress_in_place(
 export auto compress_xof(
 	cv_t const & cv,
 	block_view const block,
-	std::uint8_t const block_len,
+	containers::count_type<block_t> const block_len,
 	std::uint64_t const counter,
 	std::uint8_t const flags
 ) -> block_t {
@@ -475,7 +475,7 @@ auto hash_lanes(
 		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
 		}
-		compress_in_place(cv, block_view(input, block_length), std::size_t(block_length), counter, block_flags);
+		compress_in_place(cv, block_view(input, block_length), block_length, counter, block_flags);
 		input += block_length;
 		block_flags = flags;
 	}
