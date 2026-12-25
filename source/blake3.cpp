@@ -319,14 +319,14 @@ inline std::size_t compress_chunks_parallel(
 // number of parents hashed. These parents are never the root and never empty;
 // those cases use a different codepath.
 template<containers::array_size_type<cv_bytes_t> capacity>
-inline std::size_t compress_parents_parallel(
+inline auto compress_parents_parallel(
 	containers::array<cv_bytes_t, capacity> const & child_chaining_values,
 	// Work around a clang 23 deduction bug by using `+capacity`
 	bounded::integer<2, bounded::normalize<+capacity>> const num_chaining_values,
 	cv_t const & key,
 	std::uint8_t flags,
 	containers::span<cv_bytes_t> const out
-) {
+) -> void {
 	BOUNDED_ASSERT(num_chaining_values % 2_bi == 0_bi);
 	auto const num_parents = num_chaining_values / 2_bi;
 	// Each parent block is two adjacent chaining values. A pointer to the bytes
@@ -351,8 +351,6 @@ inline std::size_t compress_parents_parallel(
 		0, // Parents have no end flags.
 		out
 	);
-
-	return std::size_t(num_parents);
 }
 
 // The wide helper function returns (writes out) an array of chaining values
@@ -429,13 +427,14 @@ std::size_t compress_subtree_wide(
 	invoke_maybe_parallel(left, right, use_tbb);
 
 	constexpr auto num_chaining_values = simd_degree * 2_bi;
-	return compress_parents_parallel(
+	compress_parents_parallel(
 		cv_array,
 		num_chaining_values,
 		key,
 		flags,
 		out
 	);
+	return std::size_t(simd_degree);
 }
 
 // Hash a subtree with compress_subtree_wide(), and then condense the resulting
@@ -471,19 +470,18 @@ inline auto compress_subtree_to_parent_node(
 	);
 	containers::array<cv_bytes_t, simd_degree / 2_bi> out_array;
 	while (num_cvs != 2_bi) {
-		num_cvs = bounded::assume_in_range<num_cvs_t>(
-			compress_parents_parallel(
-				cv_array,
-				num_cvs,
-				key,
-				flags,
-				out_array
-			)
+		compress_parents_parallel(
+			cv_array,
+			num_cvs,
+			key,
+			flags,
+			out_array
 		);
 		containers::uninitialized_copy_no_overlap(
 			containers::take(out_array, num_cvs),
 			containers::begin(cv_array)
 		);
+		num_cvs /= 2_bi;
 	}
 	return containers::to_array(containers::take(cv_array, 2_bi));
 }
