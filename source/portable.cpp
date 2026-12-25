@@ -405,6 +405,7 @@ auto counter_words(
 	};
 }
 
+template<bounded::constant_integer Lanes>
 auto hash_lanes(
 	std::uint8_t const * const * const inputs,
 	bounded::integer<1, 16> const blocks,
@@ -414,9 +415,9 @@ auto hash_lanes(
 	std::uint8_t const flags,
 	std::uint8_t const flags_start,
 	std::uint8_t const flags_end,
-	std::uint8_t * out,
-	bounded::constant_integer auto const lanes
+	containers::span<cv_bytes_t, Lanes> const out
 ) -> void {
+	constexpr auto lanes = containers::size(out);
 	using vector = vec<int(lanes)>;
 	auto cvs = containers::to_array(containers::transform(key, bounded::construct<vector>));
 	auto const counters = counter_words(counter, increment_counter, lanes);
@@ -453,9 +454,7 @@ auto hash_lanes(
 		}
 		block_flags = flags;
 	}
-	for (auto const & cv : transpose_cvs(cvs)) {
-		out = containers::uninitialized_copy_no_overlap(cv, out);
-	}
+	containers::uninitialized_copy_no_overlap(transpose_cvs(cvs), containers::begin(out));
 }
 
 auto hash_lanes(
@@ -467,8 +466,7 @@ auto hash_lanes(
 	std::uint8_t const flags,
 	std::uint8_t const flags_start,
 	std::uint8_t const flags_end,
-	std::uint8_t * const out,
-	bounded::constant_t<1>
+	containers::span<cv_bytes_t, bounded::constant_t<1>> const out
 ) -> void {
 	auto input = *inputs;
 	auto cv = key;
@@ -481,7 +479,7 @@ auto hash_lanes(
 		input += block_length;
 		block_flags = flags;
 	}
-	containers::uninitialized_copy_no_overlap(store_cv_words(cv), out);
+	out[0_bi] = store_cv_words(cv);
 }
 
 export auto hash_many(
@@ -493,14 +491,14 @@ export auto hash_many(
 	std::uint8_t const flags,
 	std::uint8_t const flags_start,
 	std::uint8_t const flags_end,
-	std::uint8_t * out
+	containers::span<cv_bytes_t> out
 ) -> void {
 	auto remaining = containers::size(inputs);
 	auto input = containers::data(inputs);
 	auto consume = [&](bounded::integer<1, 16> const count) {
 		input += count;
 		remaining -= count;
-		out += count * output_length;
+		out = containers::drop(out, count);
 		if (increment_counter) {
 			counter += std::uint64_t(count);
 		}
@@ -508,7 +506,17 @@ export auto hash_many(
 	template for (constexpr auto lanes : {16_bi, 8_bi, 4_bi, 1_bi}) {
 		if constexpr (lanes <= simd_degree) {
 			while (remaining >= lanes) {
-				hash_lanes(input, blocks, key, counter, increment_counter, flags, flags_start, flags_end, out, lanes);
+				hash_lanes(
+					input,
+					blocks,
+					key,
+					counter,
+					increment_counter,
+					flags,
+					flags_start,
+					flags_end,
+					containers::span(containers::begin(out), lanes)
+				);
 				consume(lanes);
 			}
 		}
