@@ -283,16 +283,19 @@ private:
 // those cases use a different codepath.
 inline std::size_t compress_chunks_parallel(
 	std::uint8_t const * input,
-	bounded::integer<1, bounded::normalize<simd_degree * chunk_length>> const input_len,
+	bounded::integer<
+		bounded::normalize<2_bi * chunk_length>,
+		bounded::normalize<simd_degree * chunk_length>
+	> const input_len,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
 	wide_cvs_t const out
 ) {
-	auto const chunks_array_len = input_len / chunk_length;
-	auto const input_position = chunks_array_len * chunk_length;
+	BOUNDED_ASSERT(input_len % chunk_length == 0_bi);
+	auto const num_chunks = input_len / chunk_length;
 	auto const chunks_array = containers::make_static_vector(containers::indexed_generate_n(
-		chunks_array_len,
+		num_chunks,
 		[&](auto const index) { return input + index * chunk_length; }
 	));
 
@@ -308,33 +311,24 @@ inline std::size_t compress_chunks_parallel(
 		out
 	);
 
-	// Hash the remaining partial chunk, if there is one. Note that the empty
-	// chunk (meaning the empty message) is a different codepath.
-	if (input_len > input_position) {
-		std::uint64_t counter = chunk_counter + static_cast<std::uint64_t>(chunks_array_len);
-		auto chunk = chunk_state(key, counter, flags);
-		chunk.update(&input[std::size_t(input_position)], std::size_t(input_len - input_position));
-		out[chunks_array_len] = chunk.output().chaining_value();
-		return std::size_t(chunks_array_len) + 1;
-	} else {
-		return std::size_t(chunks_array_len);
-	}
+	return std::size_t(num_chunks);
 }
 
 // Use SIMD parallelism to hash up to simd_degree parents at the same time
 // on a single thread. Write out the parent chaining values and return the
-// number of parents hashed. (If there's an odd input chaining value left over,
-// return it as an additional output.) These parents are never the root and
-// never empty; those cases use a different codepath.
+// number of parents hashed. These parents are never the root and never empty;
+// those cases use a different codepath.
 template<containers::array_size_type<cv_bytes_t> capacity>
 inline std::size_t compress_parents_parallel(
 	containers::array<cv_bytes_t, capacity> const & child_chaining_values,
-	bounded::integer<2, bounded::normalize<capacity>> const num_chaining_values,
+	// Work around a clang 23 deduction bug by using `+capacity`
+	bounded::integer<2, bounded::normalize<+capacity>> const num_chaining_values,
 	cv_t const & key,
 	std::uint8_t flags,
 	containers::span<cv_bytes_t> const out
 ) {
-	auto const parents_array_len = num_chaining_values / 2_bi;
+	BOUNDED_ASSERT(num_chaining_values % 2_bi == 0_bi);
+	auto const num_parents = num_chaining_values / 2_bi;
 	// Each parent block is two adjacent chaining values. A pointer to the bytes
 	// of one chaining value can't be used to reach the next one, so get the
 	// pointers from the entire array.
@@ -342,7 +336,7 @@ inline std::size_t compress_parents_parallel(
 		std::addressof(child_chaining_values)
 	);
 	auto const parents_array = containers::make_static_vector(containers::indexed_generate_n(
-		parents_array_len,
+		num_parents,
 		[&](auto const index) { return child_bytes + index * block_length; }
 	));
 
@@ -358,13 +352,7 @@ inline std::size_t compress_parents_parallel(
 		out
 	);
 
-	// If there's an odd child left over, it becomes an output.
-	if (num_chaining_values > 2_bi * parents_array_len) {
-		out[parents_array_len] = child_chaining_values[2_bi * parents_array_len];
-		return std::size_t(parents_array_len) + 1;
-	} else {
-		return std::size_t(parents_array_len);
-	}
+	return std::size_t(num_parents);
 }
 
 // The wide helper function returns (writes out) an array of chaining values
