@@ -407,7 +407,7 @@ auto counter_words(
 
 template<bounded::constant_integer Lanes>
 auto hash_lanes(
-	std::uint8_t const * const * const inputs,
+	containers::span<std::uint8_t const * const, Lanes> const inputs,
 	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t const counter,
@@ -426,7 +426,7 @@ auto hash_lanes(
 		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
 		}
-		auto const msg = load_transposed(containers::span(inputs, lanes), block * block_length);
+		auto const msg = load_transposed(inputs, block * block_length);
 		auto state = state_t<vector>{
 			cvs[0_bi],
 			cvs[1_bi],
@@ -458,7 +458,7 @@ auto hash_lanes(
 }
 
 auto hash_lanes(
-	std::uint8_t const * const * const inputs,
+	containers::span<std::uint8_t const * const, bounded::constant_t<1>> const inputs,
 	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t const counter,
@@ -468,7 +468,7 @@ auto hash_lanes(
 	std::uint8_t const flags_end,
 	containers::span<cv_bytes_t, bounded::constant_t<1>> const out
 ) -> void {
-	auto input = *inputs;
+	auto input = inputs[0_bi];
 	auto cv = key;
 	auto block_flags = static_cast<std::uint8_t>(flags | flags_start);
 	for (auto const block : containers::integer_range(blocks)) {
@@ -507,7 +507,7 @@ export auto hash_many(
 		if constexpr (lanes <= simd_degree) {
 			while (remaining >= lanes) {
 				hash_lanes(
-					input,
+					containers::span(input, lanes),
 					blocks,
 					key,
 					counter,
