@@ -344,10 +344,7 @@ inline auto compress_parents_parallel(
 
 // The wide helper function writes out an array of
 // `bounded::min(num_chunks, simd_degree)` chaining values. The reason for
-// and returns the length of that array. The number of chaining values returned
-// is at most simd_degree. It is exactly simd_degree if the input is a
-// power-of-2 number of chunks that is at least simd_degree. The reason for
-// maintaining a wide array of chaining values going back up the tree, is to
+// maintaining a wide array of chaining values going back up the tree is to
 // allow the implementation to hash as many parents in parallel as possible.
 //
 // Because num_chunks and simd_degree are at least 2, this function writes at
