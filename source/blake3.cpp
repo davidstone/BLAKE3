@@ -1,7 +1,6 @@
 module;
 
 #include <bounded/assert.hpp>
-#include <bounded/conditional.hpp>
 
 export module blake3.blake3;
 
@@ -13,7 +12,6 @@ import blake3.util;
 
 import bounded;
 import containers;
-import numeric_traits;
 import std_module;
 
 using namespace bounded::literal;
