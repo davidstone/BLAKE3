@@ -710,7 +710,7 @@ private:
 			// odd, and we'll never graduate to higher degrees of parallelism. See
 			// https://github.com/BLAKE3-team/BLAKE3/issues/69.
 			auto const subtree_len = 1UZ << bounded::min(
-				std::bit_width(input_len | 1) - 1,
+				std::bit_width(input_len) - 1,
 				std::countr_zero(count_so_far)
 			);
 			// The shrunken subtree_len might now be 1 chunk long. If so, hash that one
