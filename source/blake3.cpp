@@ -174,9 +174,9 @@ inline output_t parent_output(
 	return output_t(key, block, std::size_t(block_length), 0, flags | PARENT);
 }
 
-using wide_input_len_t = bounded::integer<
-	bounded::normalize<2_bi * chunk_length>,
-	bounded::normalize<containers::maximum_array_size<std::uint8_t>>
+using num_chunks_t = bounded::integer<
+	2,
+	bounded::normalize<containers::maximum_array_size<std::uint8_t> / chunk_length>
 >;
 
 struct chunk_state {
@@ -361,19 +361,18 @@ inline auto compress_parents_parallel(
 // different codepath.
 std::size_t compress_subtree_wide(
 	std::uint8_t const * input,
-	wide_input_len_t const initial_input_length,
+	num_chunks_t const num_chunks,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
 	wide_cvs_t const out,
 	bool use_tbb
 ) {
-	BOUNDED_ASSERT(bounded::is_power_of_2(initial_input_length));
-	if (initial_input_length <= simd_degree * chunk_length) {
-		auto const num_chunks = bounded::assume_less_equal(initial_input_length, simd_degree * chunk_length) / chunk_length;
+	BOUNDED_ASSERT(bounded::is_power_of_2(num_chunks));
+	if (num_chunks <= simd_degree) {
 		compress_chunks_parallel(
 			input,
-			num_chunks,
+			bounded::assume_less_equal(num_chunks, simd_degree),
 			key,
 			chunk_counter,
 			flags,
@@ -382,14 +381,9 @@ std::size_t compress_subtree_wide(
 		return std::size_t(num_chunks);
 	}
 
-	auto const input_length = bounded::assume_greater_equal(
-		initial_input_length,
-		simd_degree * chunk_length * 2_bi
-	);
-
-	auto const half_length = input_length / 2_bi;
-	auto const right_input = input + half_length;
-	auto const right_chunk_counter = chunk_counter + std::uint64_t(half_length / chunk_length);
+	auto const half_chunks = bounded::assume_greater_equal(num_chunks, simd_degree * 2_bi) / 2_bi;
+	auto const right_input = input + half_chunks * chunk_length;
+	auto const right_chunk_counter = chunk_counter + std::uint64_t(half_chunks);
 
 	// Make space for the child outputs.
 	containers::array<cv_bytes_t, 2_bi * simd_degree> cv_array;
@@ -398,7 +392,7 @@ std::size_t compress_subtree_wide(
 	auto left = [&] noexcept {
 		auto const left_n = compress_subtree_wide(
 			input,
-			half_length,
+			half_chunks,
 			key,
 			chunk_counter,
 			flags,
@@ -410,7 +404,7 @@ std::size_t compress_subtree_wide(
 	auto right = [&] noexcept {
 		auto const right_n = compress_subtree_wide(
 			right_input,
-			half_length,
+			half_chunks,
 			key,
 			right_chunk_counter,
 			flags,
@@ -444,7 +438,7 @@ std::size_t compress_subtree_wide(
 // chunk or less. That's a different codepath.
 inline auto compress_subtree_to_parent_node(
 	std::uint8_t const * input,
-	wide_input_len_t const input_len,
+	num_chunks_t const num_chunks,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
@@ -455,7 +449,7 @@ inline auto compress_subtree_to_parent_node(
 	auto num_cvs = bounded::assume_in_range<num_cvs_t>(
 		compress_subtree_wide(
 			input,
-			input_len,
+			num_chunks,
 			key,
 			chunk_counter,
 			flags,
@@ -738,11 +732,7 @@ private:
 				// on the caller giving us a long enough input.
 				auto const cv_pair = compress_subtree_to_parent_node(
 					input_bytes,
-					bounded::assume_in_range(
-						subtree_len,
-						2_bi * chunk_length,
-						bounded::constant<containers::maximum_array_size<std::uint8_t>>
-					),
+					bounded::assume_in_range<num_chunks_t>(subtree_chunks),
 					self.key,
 					self.chunk.counter(),
 					self.chunk.flags(),
