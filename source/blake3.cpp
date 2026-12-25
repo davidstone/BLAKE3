@@ -268,7 +268,7 @@ struct chunk_state {
 
 private:	
 	cv_t cv;
-	std::uint64_t m_counter = 0;
+	std::uint64_t m_counter;
 	block_t buf = {};
 	std::uint8_t buf_len = 0;
 	std::uint8_t blocks_compressed = 0;
