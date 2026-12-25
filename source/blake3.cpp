@@ -359,7 +359,7 @@ inline auto compress_parents_parallel(
 // also we wouldn't be able to implement extendable output.) Note that this
 // function is not used when the whole input is only 1 chunk long; that's a
 // different codepath.
-std::size_t compress_subtree_wide(
+auto compress_subtree_wide(
 	std::uint8_t const * input,
 	num_chunks_t const num_chunks,
 	cv_t const & key,
@@ -367,7 +367,7 @@ std::size_t compress_subtree_wide(
 	std::uint8_t flags,
 	wide_cvs_t const out,
 	bool use_tbb
-) {
+) -> void {
 	BOUNDED_ASSERT(bounded::is_power_of_2(num_chunks));
 	if (num_chunks <= simd_degree) {
 		compress_chunks_parallel(
@@ -378,7 +378,7 @@ std::size_t compress_subtree_wide(
 			flags,
 			out
 		);
-		return std::size_t(num_chunks);
+		return;
 	}
 
 	auto const half_chunks = bounded::assume_greater_equal(num_chunks, simd_degree * 2_bi) / 2_bi;
@@ -390,7 +390,7 @@ std::size_t compress_subtree_wide(
 
 	// Recurse!
 	auto left = [&] noexcept {
-		auto const left_n = compress_subtree_wide(
+		compress_subtree_wide(
 			input,
 			half_chunks,
 			key,
@@ -399,10 +399,9 @@ std::size_t compress_subtree_wide(
 			containers::take(cv_array, simd_degree),
 			use_tbb
 		);
-		BOUNDED_ASSERT(left_n == simd_degree);
 	};
 	auto right = [&] noexcept {
-		auto const right_n = compress_subtree_wide(
+		compress_subtree_wide(
 			right_input,
 			half_chunks,
 			key,
@@ -411,7 +410,6 @@ std::size_t compress_subtree_wide(
 			containers::drop(cv_array, simd_degree),
 			use_tbb
 		);
-		BOUNDED_ASSERT(right_n == simd_degree);
 	};
 	invoke_maybe_parallel(left, right, use_tbb);
 
@@ -423,7 +421,6 @@ std::size_t compress_subtree_wide(
 		flags,
 		out
 	);
-	return std::size_t(simd_degree);
 }
 
 // Hash a subtree with compress_subtree_wide(), and then condense the resulting
@@ -445,18 +442,16 @@ inline auto compress_subtree_to_parent_node(
 	bool use_tbb
 ) -> containers::array<cv_bytes_t, 2_bi> {
 	containers::array<cv_bytes_t, simd_degree> cv_array;
-	using num_cvs_t = bounded::integer<2, bounded::normalize<simd_degree>>;
-	auto num_cvs = bounded::assume_in_range<num_cvs_t>(
-		compress_subtree_wide(
-			input,
-			num_chunks,
-			key,
-			chunk_counter,
-			flags,
-			cv_array,
-			use_tbb
-		)
+	compress_subtree_wide(
+		input,
+		num_chunks,
+		key,
+		chunk_counter,
+		flags,
+		cv_array,
+		use_tbb
 	);
+	auto num_cvs = bounded::min(num_chunks, simd_degree);
 	containers::array<cv_bytes_t, simd_degree / 2_bi> out_array;
 	while (num_cvs != 2_bi) {
 		compress_parents_parallel(
