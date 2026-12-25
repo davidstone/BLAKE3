@@ -281,19 +281,14 @@ private:
 // on a single thread. Write out the chunk chaining values and return the
 // number of chunks hashed. These chunks are never the root and never empty;
 // those cases use a different codepath.
-inline std::size_t compress_chunks_parallel(
+inline auto compress_chunks_parallel(
 	std::uint8_t const * input,
-	bounded::integer<
-		bounded::normalize<2_bi * chunk_length>,
-		bounded::normalize<simd_degree * chunk_length>
-	> const input_len,
+	bounded::integer<2, bounded::normalize<simd_degree>> const num_chunks,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
 	std::uint8_t flags,
 	wide_cvs_t const out
-) {
-	BOUNDED_ASSERT(input_len % chunk_length == 0_bi);
-	auto const num_chunks = input_len / chunk_length;
+) -> void {
 	auto const chunks_array = containers::make_static_vector(containers::indexed_generate_n(
 		num_chunks,
 		[&](auto const index) { return input + index * chunk_length; }
@@ -310,8 +305,6 @@ inline std::size_t compress_chunks_parallel(
 		CHUNK_END,
 		out
 	);
-
-	return std::size_t(num_chunks);
 }
 
 // Use SIMD parallelism to hash up to simd_degree parents at the same time
@@ -377,14 +370,16 @@ std::size_t compress_subtree_wide(
 ) {
 	BOUNDED_ASSERT(bounded::is_power_of_2(initial_input_length));
 	if (initial_input_length <= simd_degree * chunk_length) {
-		return compress_chunks_parallel(
+		auto const num_chunks = bounded::assume_less_equal(initial_input_length, simd_degree * chunk_length) / chunk_length;
+		compress_chunks_parallel(
 			input,
-			bounded::assume_less_equal(initial_input_length, simd_degree * chunk_length),
+			num_chunks,
 			key,
 			chunk_counter,
 			flags,
 			out
 		);
+		return std::size_t(num_chunks);
 	}
 
 	auto const input_length = bounded::assume_greater_equal(
