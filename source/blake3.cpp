@@ -472,11 +472,11 @@ inline auto compress_subtree_to_parent_node(
 			flags,
 			out_array
 		);
+		num_cvs /= 2_bi;
 		containers::uninitialized_copy_no_overlap(
 			containers::take(out_array, num_cvs),
 			containers::begin(cv_array)
 		);
-		num_cvs /= 2_bi;
 	}
 	return containers::to_array(containers::take(cv_array, 2_bi));
 }
