@@ -701,16 +701,15 @@ private:
 			self.chunk.update(input_bytes, take);
 			input_bytes += take;
 			input_len -= take;
-			// If we've filled the current chunk and there's more coming, finalize this
-			// chunk and proceed. In this case we know it's not the root.
-			if (input_len > 0) {
-				output_t output = self.chunk.output();
-				auto const chunk_cv = output.chaining_value();
-				self.push_cv(chunk_cv, self.chunk.counter());
-				self.chunk = chunk_state(self.key, self.chunk.counter() + 1, self.chunk.flags());
-			} else {
+			if (input_len == 0) {
 				return;
 			}
+			// If we've filled the current chunk and there's more coming, finalize this
+			// chunk and proceed. In this case we know it's not the root.
+			output_t output = self.chunk.output();
+			auto const chunk_cv = output.chaining_value();
+			self.push_cv(chunk_cv, self.chunk.counter());
+			self.chunk = chunk_state(self.key, self.chunk.counter() + 1, self.chunk.flags());
 		}
 	
 		// Now the chunk_state is clear, and we have more input. If there's more than
