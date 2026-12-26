@@ -102,3 +102,40 @@ TEST_CASE("derive_key") {
 		);
 	});
 }
+
+TEST_CASE("split update") {
+	auto engine = std::mt19937(std::random_device()());
+	constexpr auto lengths = containers::array{
+		1_bi,
+		63_bi,
+		64_bi,
+		65_bi,
+		128_bi,
+		1023_bi,
+		1024_bi,
+		1025_bi,
+		2048_bi,
+		2049_bi,
+		5000_bi,
+		20000_bi,
+	};
+	constexpr auto max_piece_lengths = containers::array{1, 64, 65, 200, 1024, 3000};
+	for (auto const length : lengths) {
+		CAPTURE(length);
+		auto const input = make_test_input(length);
+		auto expected = blake3::hasher();
+		expected.update(input);
+		for (auto const max_piece_length : max_piece_lengths) {
+			CAPTURE(max_piece_length);
+			auto distribution = std::uniform_int_distribution(1, max_piece_length);
+			auto hasher = blake3::hasher();
+			auto remaining = containers::span<std::byte const>(input);
+			while (!containers::is_empty(remaining)) {
+				auto const piece_length = bounded::check_in_range<input_length_t>(distribution(engine));
+				hasher.update(containers::take(remaining, piece_length));
+				remaining = containers::drop(remaining, piece_length);
+			}
+			CHECK(hasher.finalize() == expected.finalize());
+		}
+	}
+}
