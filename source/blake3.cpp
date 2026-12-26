@@ -191,8 +191,8 @@ struct chunk_state {
 	{
 	}
 
-	auto len(this chunk_state const & self) -> std::size_t {
-		return std::size_t(block_length * self.blocks_compressed + self.buf_len);
+	auto length(this chunk_state const & self) -> bounded::integer<0, bounded::normalize<chunk_length>> {
+		return block_length * self.blocks_compressed + self.buf_len;
 	}
 
 	auto flags(this chunk_state const & self) -> std::uint8_t {
@@ -526,7 +526,7 @@ export struct hasher {
 		// each other first. Otherwise, if there are no bytes in the chunk state,
 		// then the top of the stack is a chunk hash, and we start the merge from
 		// that.
-		auto const has_chunk_states = self.chunk.len() > 0;
+		auto const has_chunk_states = self.chunk.length() > 0_bi;
 		// There are always at least 2 CVs in the stack in the empty case.
 		std::size_t cvs_remaining = has_chunk_states ? self.cv_stack_len : self.cv_stack_len - 2;
 		auto output = has_chunk_states ?
@@ -652,27 +652,21 @@ private:
 		}
 	
 		auto input_bytes = reinterpret_cast<std::uint8_t const *>(containers::data(input));
-		auto input_len = std::size_t(containers::size(input));
+		auto input_len = containers::size(input);
 	
 		// If we have some partial chunk bytes in the internal chunk_state, we need
 		// to finish that chunk first.
-		if (self.chunk.len() > 0) {
-			std::size_t take = std::size_t(chunk_length) - self.chunk.len();
-			if (take > input_len) {
-				take = input_len;
-			}
-			self.chunk.update(containers::span(
-				input_bytes,
-				bounded::assume_in_range(take, 0_bi, chunk_length)
-			));
+		if (self.chunk.length() > 0_bi) {
+			auto const take = bounded::min(chunk_length - self.chunk.length(), input_len);
+			self.chunk.update(containers::span(input_bytes, take));
 			input_bytes += take;
 			input_len -= take;
-			if (input_len == 0) {
+			if (input_len == 0_bi) {
 				return;
 			}
 			// If we've filled the current chunk and there's more coming, finalize this
 			// chunk and proceed. In this case we know it's not the root.
-			output_t output = self.chunk.output();
+			auto output = self.chunk.output();
 			auto const chunk_cv = output.chaining_value();
 			self.push_cv(chunk_cv, self.chunk.counter());
 			self.chunk = chunk_state(self.key, self.chunk.counter() + 1, self.chunk.flags());
@@ -706,7 +700,7 @@ private:
 			// odd, and we'll never graduate to higher degrees of parallelism. See
 			// https://github.com/BLAKE3-team/BLAKE3/issues/69.
 			auto const subtree_len = 1UZ << bounded::min(
-				std::bit_width(input_len) - 1,
+				std::bit_width(std::size_t(input_len)) - 1,
 				std::countr_zero(count_so_far)
 			);
 			// The shrunken subtree_len might now be 1 chunk long. If so, hash that one
@@ -747,7 +741,7 @@ private:
 		// know these merges are non-root. This merge loop isn't strictly necessary
 		// here, because push_cv already does its own merge loop, but it
 		// simplifies finalize below.
-		if (input_len > 0) {
+		if (input_len > 0_bi) {
 			self.chunk.update(containers::span(
 				input_bytes,
 				bounded::assume_in_range(input_len, 0_bi, chunk_length)
