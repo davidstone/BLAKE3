@@ -192,7 +192,7 @@ struct chunk_state {
 	}
 
 	auto len(this chunk_state const & self) -> std::size_t {
-		return std::size_t(block_length) * self.blocks_compressed + std::size_t(self.buf_len);
+		return std::size_t(block_length * self.blocks_compressed + self.buf_len);
 	}
 
 	auto flags(this chunk_state const & self) -> std::uint8_t {
@@ -215,7 +215,7 @@ struct chunk_state {
 	}
 	
 	auto maybe_start_flag(this chunk_state const & self) -> std::uint8_t {
-		if (self.blocks_compressed == 0) {
+		if (self.blocks_compressed == 0_bi) {
 			return CHUNK_START;
 		} else {
 			return 0;
@@ -233,7 +233,7 @@ struct chunk_state {
 					self.counter(),
 					self.flags() | self.maybe_start_flag()
 				);
-				self.blocks_compressed += 1;
+				++self.blocks_compressed;
 				self.buf_len = 0_bi;
 				containers::copy(
 					containers::repeat_n(block_length, std::uint8_t(0)),
@@ -250,7 +250,7 @@ struct chunk_state {
 				self.counter(),
 				self.flags() | self.maybe_start_flag()
 			);
-			self.blocks_compressed += 1;
+			++self.blocks_compressed;
 			input = containers::drop(input, block_length);
 		}
 	
@@ -263,11 +263,15 @@ struct chunk_state {
 	}
 
 private:	
+	using compressed_t = bounded::integer<
+		0,
+		bounded::normalize<chunk_length / block_length -1_bi>
+	>;
 	cv_t cv;
 	std::uint64_t m_counter;
 	block_t buf = {};
 	containers::count_type<block_t> buf_len = 0_bi;
-	std::uint8_t blocks_compressed = 0;
+	compressed_t blocks_compressed = 0_bi;
 	std::uint8_t m_flags;
 };
 
