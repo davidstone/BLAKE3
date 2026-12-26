@@ -505,14 +505,6 @@ export struct hasher {
 		seek_t const seek,
 		containers::span<std::byte> const out
 	) -> void {
-		// Explicitly checking for zero avoids causing UB by passing a null pointer
-		// to std::memcpy. This comes up in practice with things like:
-		//   auto v = containers::vector<std::byte>();
-		//   hasher.finalize(v);
-		if (containers::is_empty(out)) {
-			return;
-		}
-	
 		// If the subtree stack is empty, then the current chunk is the root.
 		if (self.cv_stack_len == 0) {
 			output_t output = self.chunk.output();
