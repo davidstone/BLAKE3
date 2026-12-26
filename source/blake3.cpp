@@ -643,14 +643,6 @@ private:
 		containers::span<std::byte const> const input,
 		bool use_tbb
 	) -> void {
-		// Explicitly checking for zero avoids causing UB by passing a null pointer
-		// to std::memcpy. This comes up in practice with things like:
-		//   std::vector<std::uint8_t> v;
-		//   hasher.update(v.data(), v.size());
-		if (containers::is_empty(input)) {
-			return;
-		}
-	
 		auto input_bytes = reinterpret_cast<std::uint8_t const *>(containers::data(input));
 		auto input_len = containers::size(input);
 	
