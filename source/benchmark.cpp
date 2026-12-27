@@ -6,7 +6,7 @@ module;
 
 export module blake3.benchmark;
 
-import blake3.blake3;
+import blake3;
 import blake3.constants;
 import blake3.portable;
 import blake3.simd_degree;
@@ -76,7 +76,7 @@ private:
 
 auto set_bytes_per_iteration(
 	benchmark::State & state,
-bounded::integer<64, bounded::normalize<blake3::simd_degree * 1024_bi * 1024_bi>> const bytes
+	bounded::integer<64, bounded::normalize<blake3::simd_degree * 1024_bi * 1024_bi>> const bytes
 ) -> void {
 	state.SetBytesProcessed(state.iterations() * std::int64_t(bytes));
 }

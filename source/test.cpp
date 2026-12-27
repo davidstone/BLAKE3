@@ -4,7 +4,7 @@ module;
 
 export module blake3.test;
 
-import blake3.blake3;
+import blake3;
 import blake3.constants;
 
 import bounded;

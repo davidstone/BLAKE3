@@ -2,7 +2,7 @@ module;
 
 #include <bounded/assert.hpp>
 
-export module blake3.blake3;
+export module blake3;
 
 import blake3.constants;
 import blake3.invoke_maybe_parallel;
