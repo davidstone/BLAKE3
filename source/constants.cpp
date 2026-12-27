@@ -20,11 +20,11 @@ export using cv_t = containers::array<
 	std::uint32_t,
 	cv_length / bounded::size_of<std::uint32_t>
 >;
-export using cv_bytes_t = containers::array<std::uint8_t, cv_length>;
+export using cv_bytes_t = containers::array<std::byte, cv_length>;
 
-export using block_t = containers::array<std::uint8_t, block_length>;
+export using block_t = containers::array<std::byte, block_length>;
 export using block_view = containers::span<
-	std::uint8_t const,
+	std::byte const,
 	std::remove_const_t<decltype(block_length)>
 >;
 

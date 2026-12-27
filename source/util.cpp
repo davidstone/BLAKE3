@@ -10,12 +10,12 @@ using namespace bounded::literal;
 
 namespace blake3 {
 
-constexpr auto store32 = [](std::uint32_t const w) -> containers::array<std::uint8_t, 4_bi> {
+constexpr auto store32 = [](std::uint32_t const w) -> containers::array<std::byte, 4_bi> {
 	return containers::array{
-		std::uint8_t(w >> 0),
-		std::uint8_t(w >> 8),
-		std::uint8_t(w >> 16),
-		std::uint8_t(w >> 24),
+		std::byte(w >> 0),
+		std::byte(w >> 8),
+		std::byte(w >> 16),
+		std::byte(w >> 24),
 	};
 };
 

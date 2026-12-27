@@ -40,7 +40,7 @@ constexpr auto byteswap(vec<lanes> const x) -> vec<lanes> {
 }
 
 template<bounded::constant_integer Size>
-auto load_words(containers::span<std::uint8_t const, Size> const source) {
+auto load_words(containers::span<std::byte const, Size> const source) {
 	using result_t = vec<int(containers::size(source) / bounded::size_of<std::uint32_t>)>;
 	auto const result = containers::indirect_bit_cast<result_t>(source);
 	if constexpr (std::endian::native == std::endian::big) {
@@ -52,7 +52,7 @@ auto load_words(containers::span<std::uint8_t const, Size> const source) {
 
 template<int lanes>
 using bytes_for_vec = containers::span<
-	std::uint8_t,
+	std::byte,
 	bounded::constant_t<bounded::normalize<lanes * sizeof(std::uint32_t)>>
 >;
 
@@ -62,7 +62,7 @@ auto store_words(bytes_for_vec<lanes> const destination, vec<lanes> value) -> vo
 		value = byteswap(value);
 	}
 	containers::uninitialized_copy_no_overlap(
-		containers::span(reinterpret_cast<std::uint8_t const *>(std::addressof(value)), bounded::size_of<vec<lanes>>),
+		containers::as_bytes(containers::span(std::addressof(value), 1_bi)),
 		containers::begin(destination)
 	);
 }
@@ -269,7 +269,7 @@ inline auto round_fn_rows(rows_t & rows, block_words_t const & block_words) -> v
 	block_view const block,
 	containers::count_type<block_t> const block_len,
 	std::uint64_t const counter,
-	std::uint8_t const flags
+	std::byte const flags
 ) -> rows_t {
 	auto cv_rows = std::bit_cast<containers::array<row_t, 2_bi>>(cv);
 	auto rows = rows_t{
@@ -299,7 +299,7 @@ export auto compress_in_place(
 	block_view const block,
 	containers::count_type<block_t> const block_len,
 	std::uint64_t const counter,
-	std::uint8_t const flags
+	std::byte const flags
 ) -> void {
 	auto const rows = compress_rows(cv, block, block_len, counter, flags);
 	auto const result = containers::array<row_t, 2_bi>{
@@ -314,7 +314,7 @@ export auto compress_xof(
 	block_view const block,
 	containers::count_type<block_t> const block_len,
 	std::uint64_t const counter,
-	std::uint8_t const flags
+	std::byte const flags
 ) -> block_t {
 	auto const rows = compress_rows(cv, block, block_len, counter, flags);
 	auto const cv_rows = std::bit_cast<containers::array<row_t, 2_bi>>(cv);
@@ -338,7 +338,7 @@ export auto compress_xof(
 // Returns message word `n` of every input in element `n` of the result
 template<bounded::constant_integer Size>
 auto load_transposed(
-	containers::span<std::uint8_t const * const, Size> const inputs,
+	containers::span<std::byte const * const, Size> const inputs,
 	bounded::integer<0, bounded::normalize<15_bi * block_length>> const offset
 ) {
 	constexpr auto lanes = containers::size(inputs);
@@ -348,7 +348,7 @@ auto load_transposed(
 		auto const word_offset = word_block * lanes;
 		auto rows = containers::to_array(containers::transform(
 			inputs,
-			[&](std::uint8_t const * const input) {
+			[&](std::byte const * const input) {
 				return load_words(containers::span(
 					input + offset + word_offset * 4_bi,
 					lanes * bounded::size_of<std::uint32_t>
@@ -407,21 +407,21 @@ auto counter_words(
 
 template<bounded::constant_integer Lanes>
 auto hash_lanes(
-	containers::span<std::uint8_t const * const, Lanes> const inputs,
+	containers::span<std::byte const * const, Lanes> const inputs,
 	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t const counter,
 	bool const increment_counter,
-	std::uint8_t const flags,
-	std::uint8_t const flags_start,
-	std::uint8_t const flags_end,
+	std::byte const flags,
+	std::byte const flags_start,
+	std::byte const flags_end,
 	containers::span<cv_bytes_t, Lanes> const out
 ) -> void {
 	constexpr auto lanes = containers::size(out);
 	using vector = vec<int(lanes)>;
 	auto cvs = containers::to_array(containers::transform(key, bounded::construct<vector>));
 	auto const counters = counter_words(counter, increment_counter, lanes);
-	auto block_flags = static_cast<std::uint8_t>(flags | flags_start);
+	auto block_flags = flags | flags_start;
 	for (auto const block : containers::integer_range(blocks)) {
 		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
@@ -458,19 +458,19 @@ auto hash_lanes(
 }
 
 auto hash_lanes(
-	containers::span<std::uint8_t const * const, bounded::constant_t<1>> const inputs,
+	containers::span<std::byte const * const, bounded::constant_t<1>> const inputs,
 	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t const counter,
 	bool,
-	std::uint8_t const flags,
-	std::uint8_t const flags_start,
-	std::uint8_t const flags_end,
+	std::byte const flags,
+	std::byte const flags_start,
+	std::byte const flags_end,
 	containers::span<cv_bytes_t, bounded::constant_t<1>> const out
 ) -> void {
 	auto input = inputs[0_bi];
 	auto cv = key;
-	auto block_flags = static_cast<std::uint8_t>(flags | flags_start);
+	auto block_flags = flags | flags_start;
 	for (auto const block : containers::integer_range(blocks)) {
 		if (block + 1_bi == blocks) {
 			block_flags |= flags_end;
@@ -483,14 +483,14 @@ auto hash_lanes(
 }
 
 export auto hash_many(
-	containers::span<std::uint8_t const * const> const inputs,
+	containers::span<std::byte const * const> const inputs,
 	bounded::integer<1, 16> const blocks,
 	cv_t const & key,
 	std::uint64_t counter,
 	bool const increment_counter,
-	std::uint8_t const flags,
-	std::uint8_t const flags_start,
-	std::uint8_t const flags_end,
+	std::byte const flags,
+	std::byte const flags_start,
+	std::byte const flags_end,
 	containers::span<cv_bytes_t> out
 ) -> void {
 	auto remaining = containers::size(inputs);

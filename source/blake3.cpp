@@ -38,16 +38,14 @@ export using seek_t = bounded::integer<
 	bounded::builtin_max_value<std::uint64_t>
 >;
 
-// internal flags
-enum blake3_flags {
-	CHUNK_START = 1 << 0,
-	CHUNK_END = 1 << 1,
-	PARENT = 1 << 2,
-	ROOT = 1 << 3,
-	KEYED_HASH = 1 << 4,
-	DERIVE_KEY_CONTEXT = 1 << 5,
-	DERIVE_KEY_MATERIAL = 1 << 6,
-};
+constexpr auto no_flags = std::byte(0x00);
+constexpr auto chunk_start = std::byte(0x01) << 0;
+constexpr auto chunk_end = std::byte(0x01) << 1;
+constexpr auto parent = std::byte(0x01) << 2;
+constexpr auto root = std::byte(0x01) << 3;
+constexpr auto keyed_hash = std::byte(0x01) << 4;
+constexpr auto derive_key_context = std::byte(0x01) << 5;
+constexpr auto derive_key_material = std::byte(0x01) << 6;
 
 struct output_t {
 	explicit output_t(
@@ -55,7 +53,7 @@ struct output_t {
 		block_view const block_,
 		containers::count_type<block_t> const block_len_,
 		std::uint64_t counter_,
-		std::uint8_t flags_
+		std::byte flags_
 	):
 		input_cv(input_cv_),
 		counter(counter_),
@@ -82,7 +80,7 @@ struct output_t {
 		seek_t const seek,
 		containers::span<std::byte> const out
 	) -> void {
-		auto out_ptr = reinterpret_cast<std::uint8_t *>(containers::data(out));
+		auto out_ptr = containers::data(out);
 		auto out_len = containers::size(out);
 		auto output_block_counter = seek / 64_bi;
 		auto const offset_within_block = seek % 64_bi;
@@ -92,7 +90,7 @@ struct output_t {
 				self.block,
 				self.block_len,
 				std::size_t(output_block_counter),
-				self.flags | ROOT
+				self.flags | root
 			);
 			auto const available_bytes = 64_bi - offset_within_block;
 			auto const bytes = bounded::min(out_len, available_bytes);
@@ -113,7 +111,7 @@ struct output_t {
 					self.block,
 					self.block_len,
 					std::size_t(output_block_counter + n),
-					self.flags | ROOT
+					self.flags | root
 				),
 				out_ptr + block_length * n
 			);
@@ -125,7 +123,7 @@ struct output_t {
 				self.block,
 				self.block_len,
 				std::size_t(output_block_counter + full_blocks),
-				self.flags | ROOT
+				self.flags | root
 			);
 			containers::uninitialized_copy_no_overlap(
 				containers::take(wide_buf, out_len),
@@ -139,7 +137,7 @@ private:
 	std::uint64_t counter;
 	block_t block;
 	containers::count_type<block_t> block_len;
-	std::uint8_t flags;
+	std::byte flags;
 };
 
 constexpr auto load32(
@@ -167,24 +165,24 @@ auto load_key_words(
 inline output_t parent_output(
 	block_view const block,
 	cv_t const & key,
-	std::uint8_t flags
+	std::byte flags
 ) {
-	return output_t(key, block, block_length, 0, flags | PARENT);
+	return output_t(key, block, block_length, 0, flags | parent);
 }
 
 using num_chunks_t = bounded::integer<
 	2,
-	bounded::normalize<containers::maximum_array_size<std::uint8_t> / chunk_length>
+	bounded::normalize<containers::maximum_array_size<std::byte> / chunk_length>
 >;
 
 // Up to one chunk of input
 using chunk_view = containers::span<
-	std::uint8_t const,
+	std::byte const,
 	bounded::integer<0, bounded::normalize<chunk_length>>
 >;
 
 struct chunk_state {
-	explicit constexpr chunk_state(cv_t const key, std::uint64_t const counter_, std::uint8_t const flags_):
+	explicit constexpr chunk_state(cv_t const key, std::uint64_t const counter_, std::byte const flags_):
 		cv(key),
 		m_counter(counter_),
 		m_flags(flags_)
@@ -195,7 +193,7 @@ struct chunk_state {
 		return block_length * self.blocks_compressed + self.buf_len;
 	}
 
-	auto flags(this chunk_state const & self) -> std::uint8_t {
+	auto flags(this chunk_state const & self) -> std::byte {
 		return self.m_flags;
 	}
 	auto counter(this chunk_state const & self) -> std::size_t {
@@ -214,11 +212,11 @@ struct chunk_state {
 		return containers::drop(input, containers::size(bytes));
 	}
 	
-	auto maybe_start_flag(this chunk_state const & self) -> std::uint8_t {
+	auto maybe_start_flag(this chunk_state const & self) -> std::byte {
 		if (self.blocks_compressed == 0_bi) {
-			return CHUNK_START;
+			return chunk_start;
 		} else {
-			return 0;
+			return no_flags;
 		}
 	}
 
@@ -236,7 +234,7 @@ struct chunk_state {
 				++self.blocks_compressed;
 				self.buf_len = 0_bi;
 				containers::copy(
-					containers::repeat_n(block_length, std::uint8_t(0)),
+					containers::repeat_n(block_length, std::byte(0x00)),
 					containers::begin(self.buf)
 				);
 			}
@@ -258,7 +256,7 @@ struct chunk_state {
 	}
 	
 	auto output(this chunk_state const & self) -> output_t {
-		std::uint8_t block_flags = self.flags() | self.maybe_start_flag() | CHUNK_END;
+		auto const block_flags = self.flags() | self.maybe_start_flag() | chunk_end;
 		return output_t(self.cv, self.buf, self.buf_len, self.counter(), block_flags);
 	}
 
@@ -272,18 +270,18 @@ private:
 	block_t buf = {};
 	containers::count_type<block_t> buf_len = 0_bi;
 	compressed_t blocks_compressed = 0_bi;
-	std::uint8_t m_flags;
+	std::byte m_flags;
 };
 
 // Use SIMD parallelism to hash up to simd_degree chunks at the same time
 // on a single thread. Write out the chunk chaining values. These chunks are
 // never the root and never empty; those cases use a different codepath.
 inline auto compress_chunks_parallel(
-	std::uint8_t const * input,
+	std::byte const * input,
 	bounded::integer<2, bounded::normalize<simd_degree>> const num_chunks,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
-	std::uint8_t flags,
+	std::byte flags,
 	wide_cvs_t const out
 ) -> void {
 	auto const chunks_array = containers::make_static_vector(containers::indexed_generate_n(
@@ -298,8 +296,8 @@ inline auto compress_chunks_parallel(
 		chunk_counter,
 		true,
 		flags,
-		CHUNK_START,
-		CHUNK_END,
+		chunk_start,
+		chunk_end,
 		out
 	);
 }
@@ -313,7 +311,7 @@ inline auto compress_parents_parallel(
 	// Work around a clang 23 deduction bug by using `+capacity`
 	bounded::integer<2, bounded::normalize<+capacity>> const num_chaining_values,
 	cv_t const & key,
-	std::uint8_t flags,
+	std::byte flags,
 	containers::span<cv_bytes_t> const out
 ) -> void {
 	BOUNDED_ASSERT(num_chaining_values % 2_bi == 0_bi);
@@ -321,12 +319,10 @@ inline auto compress_parents_parallel(
 	// Each parent block is two adjacent chaining values. A pointer to the bytes
 	// of one chaining value can't be used to reach the next one, so get the
 	// pointers from the entire array.
-	auto const child_bytes = reinterpret_cast<std::uint8_t const *>(
-		std::addressof(child_chaining_values)
-	);
+	auto const child_bytes = containers::as_bytes(child_chaining_values);
 	auto const parents_array = containers::make_static_vector(containers::indexed_generate_n(
 		num_parents,
-		[&](auto const index) { return child_bytes + index * block_length; }
+		[&](auto const index) { return containers::data(child_bytes) + index * block_length; }
 	));
 
 	hash_many(
@@ -335,9 +331,9 @@ inline auto compress_parents_parallel(
 		key,
 		0, // Parents always use counter 0.
 		false,
-		flags | PARENT,
-		0, // Parents have no start flags.
-		0, // Parents have no end flags.
+		flags | parent,
+		no_flags,
+		no_flags,
 		out
 	);
 }
@@ -353,11 +349,11 @@ inline auto compress_parents_parallel(
 // be able to implement extendable output.) Note that this function is not used
 // when the whole input is only 1 chunk long; that's a different codepath.
 auto compress_subtree_wide(
-	std::uint8_t const * input,
+	std::byte const * input,
 	num_chunks_t const num_chunks,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
-	std::uint8_t flags,
+	std::byte flags,
 	wide_cvs_t const out,
 	bool use_tbb
 ) -> void {
@@ -427,11 +423,11 @@ auto compress_subtree_wide(
 // As with compress_subtree_wide(), this function is not used on inputs of 1
 // chunk or less. That's a different codepath.
 inline auto compress_subtree_to_parent_node(
-	std::uint8_t const * input,
+	std::byte const * input,
 	num_chunks_t const num_chunks,
 	cv_t const & key,
 	std::uint64_t chunk_counter,
-	std::uint8_t flags,
+	std::byte flags,
 	bool use_tbb
 ) -> containers::array<cv_bytes_t, 2_bi> {
 	containers::array<cv_bytes_t, simd_degree> cv_array;
@@ -465,21 +461,21 @@ inline auto compress_subtree_to_parent_node(
 
 export struct hasher {
 	constexpr hasher():
-		hasher(iv, 0)
+		hasher(iv, no_flags)
 	{
 	}
 	static constexpr auto make_keyed(
 		key_t const & key
 	) -> hasher {
-		return hasher(load_key_words(key), KEYED_HASH);
+		return hasher(load_key_words(key), keyed_hash);
 	}
 	static constexpr auto make_derived_keyed(
 		containers::string_view const context
 	) -> hasher {
-		auto context_hasher = hasher(iv, DERIVE_KEY_CONTEXT);
+		auto context_hasher = hasher(iv, derive_key_context);
 		context_hasher.update(containers::as_bytes(context));
 		auto const context_key = context_hasher.finalize();
-		return hasher(load_key_words(context_key), DERIVE_KEY_MATERIAL);
+		return hasher(load_key_words(context_key), derive_key_material);
 	}
 
 	auto update(
@@ -555,7 +551,7 @@ export struct hasher {
 	}
 	
 private:
-	explicit constexpr hasher(cv_t const key_, std::uint8_t flags):
+	explicit constexpr hasher(cv_t const key_, std::byte flags):
 		key(key_),
 		chunk(key_, 0, flags)
 	{
@@ -597,7 +593,7 @@ private:
 	// This leads to two problems:
 	// 1) This 64 KiB input might be the only call that ever gets made to update.
 	//    In this case, the root node of the 64 KiB subtree would be the root node
-	//    of the whole tree, and it would need to be ROOT finalized. We can't
+	//    of the whole tree, and it would need to be root finalized. We can't
 	//    compress it until we know.
 	// 2) This 64 KiB input might complete a larger tree, whose root node is
 	//    similarly going to be the root of the whole tree. For example, maybe
@@ -619,7 +615,7 @@ private:
 	// hashing an input all-at-once.)
 	auto push_cv(
 		this hasher & self,
-		containers::span<std::uint8_t const, cv_length_t> const new_cv,
+		containers::span<std::byte const, cv_length_t> const new_cv,
 		std::uint64_t chunk_counter
 	) -> void {
 		self.merge_cv_stack(chunk_counter);
@@ -635,7 +631,7 @@ private:
 		containers::span<std::byte const> const input,
 		bool use_tbb
 	) -> void {
-		auto input_bytes = reinterpret_cast<std::uint8_t const *>(containers::data(input));
+		auto input_bytes = containers::data(input);
 		auto input_len = containers::size(input);
 	
 		// If we have some partial chunk bytes in the internal chunk_state, we need
@@ -742,7 +738,7 @@ private:
 	// requires a 4th entry, rather than merging everything down to 1, because we
 	// don't know whether more input is coming. This is different from how the
 	// reference implementation does things.
-	containers::array<std::uint8_t, (max_depth + 1_bi) * output_length> cv_stack;
+	containers::array<std::byte, (max_depth + 1_bi) * output_length> cv_stack;
 };
 
 } // namespace blake3

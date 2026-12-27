@@ -32,8 +32,9 @@ auto random_bytes(
 
 // Random bytes at a page offset that changes on every call to get(), cycling
 // through every offset in a page.
+template<typename Length>
 struct random_input {
-	random_input(input_length_t const length, std::uint64_t const seed):
+	random_input(Length const length, std::uint64_t const seed):
 		m_buffer(random_bytes(length + page_size(), seed)),
 		m_length(length),
 		m_offsets(containers::integer_range(page_size()))
@@ -42,7 +43,7 @@ struct random_input {
 		std::shuffle(legacy.begin(), legacy.end(), std::mt19937(seed));
 	}
 
-	auto get() -> containers::span<std::byte const> {
+	auto get() -> containers::span<std::byte const, Length> {
 		auto const offset = m_offsets[m_offset_index];
 		if (m_offset_index == m_offsets.size() - 1_bi) {
 			m_offset_index = 0_bi;
@@ -50,7 +51,7 @@ struct random_input {
 			++m_offset_index;
 		}
 		return containers::span(
-			containers::take(containers::drop(m_buffer, offset), m_length)
+			containers::take_exactly(containers::drop(m_buffer, offset), m_length)
 		);
 	}
 
@@ -65,7 +66,7 @@ private:
 	}
 
 	containers::dynamic_array<std::byte> m_buffer;
-	containers::array_size_type<std::byte> m_length;
+	Length m_length;
 	using offsets_t = containers::dynamic_array<
 		bounded::integer<0, bounded::normalize<max_page_size - 1_bi>>
 	>;
@@ -83,14 +84,14 @@ bounded::integer<64, bounded::normalize<blake3::simd_degree * 1024_bi * 1024_bi>
 void bench_single_compression(benchmark::State & state) {
 	auto cv = blake3::cv_t{1, 1, 1, 1, 1, 1, 1, 1};
 	auto input = random_input(blake3::block_length, 0);
-	auto const block = input.get().data();
+	auto const block = input.get();
 	for (auto _ : state) {
 		blake3::compress_in_place(
 			cv,
-			containers::span(reinterpret_cast<std::uint8_t const *>(block), blake3::block_length),
+			block,
 			blake3::block_length,
 			0,
-			0
+			std::byte(0x00)
 		);
 		benchmark::DoNotOptimize(cv);
 	}
@@ -100,14 +101,14 @@ void bench_single_compression(benchmark::State & state) {
 void bench_single_compression_xof(benchmark::State & state) {
 	auto const cv = blake3::cv_t{1, 1, 1, 1, 1, 1, 1, 1};
 	auto input = random_input(blake3::block_length, 0);
-	auto const block = input.get().data();
+	auto const block = input.get();
 	for (auto _ : state) {
 		auto out = blake3::compress_xof(
 			cv,
-			containers::span(reinterpret_cast<std::uint8_t const *>(block), blake3::block_length),
+			block,
 			blake3::block_length,
 			0,
-			0
+			std::byte(0x00)
 		);
 		benchmark::DoNotOptimize(out);
 	}
@@ -125,8 +126,8 @@ auto many_inputs(
 	));
 	for (auto _ : state) {
 		auto const input_pointers = containers::make_static_vector(
-			containers::transform(inputs, [](random_input & input) {
-				return reinterpret_cast<std::uint8_t const *>(containers::data(input.get()));
+			containers::transform(inputs, [](random_input<input_length_t> & input) {
+				return containers::data(input.get());
 			})
 		);
 		auto out = containers::array<blake3::cv_bytes_t, blake3::simd_degree>();
@@ -137,9 +138,9 @@ auto many_inputs(
 			key,
 			0,
 			increment_counter,
-			0,
-			0,
-			0,
+			std::byte(0x00),
+			std::byte(0x00),
+			std::byte(0x00),
 			out
 		);
 		benchmark::DoNotOptimize(out);
