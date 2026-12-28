@@ -2,14 +2,9 @@ module;
 
 #include <benchmark/benchmark.h>
 
-#include <unistd.h>
-
 export module blake3.benchmark;
 
 import blake3;
-import blake3.constants;
-import blake3.portable;
-import blake3.simd_degree;
 
 import bounded;
 import containers;
@@ -17,161 +12,83 @@ import std_module;
 
 using namespace bounded::literal;
 
-using input_length_t = bounded::integer<64, 1024>;
+constexpr auto max_length = 1024_bi * 1024_bi;
+using length_t = bounded::integer<1, bounded::normalize<max_length>>;
+
+auto get_length(benchmark::State const & state) -> length_t {
+	return bounded::check_in_range<length_t>(state.range(0));
+}
+
+auto set_bytes_per_iteration(
+	benchmark::State & state,
+	length_t const bytes
+) -> void {
+	state.SetBytesProcessed(state.iterations() * std::int64_t(bytes));
+}
 
 auto random_bytes(
-	containers::array_size_type<std::byte> const length,
-	std::uint64_t const seed
+	containers::array_size_type<std::byte> const length
 ) -> containers::dynamic_array<std::byte> {
-	auto engine = std::mt19937(seed);
+	auto engine = std::mt19937();
 	auto distribution = std::uniform_int_distribution(std::uint8_t(0x00), std::uint8_t(0xFF));
 	return containers::dynamic_array(containers::generate_n(length, [&] {
 		return std::byte(distribution(engine));
 	}));
 }
 
-// Random bytes at a page offset that changes on every call to get(), cycling
-// through every offset in a page.
-template<typename Length>
+// Random bytes at an offset that changes on every call to get(), so that the
+// results don't depend on how one particular allocation happens to be aligned.
 struct random_input {
-	random_input(Length const length, std::uint64_t const seed):
-		m_buffer(random_bytes(length + page_size(), seed)),
+	explicit random_input(length_t const length):
+		m_buffer(random_bytes(length + offset_count)),
 		m_length(length),
-		m_offsets(containers::integer_range(page_size()))
+		m_offsets(containers::integer_range(offset_count))
 	{
 		auto const legacy = containers::legacy_range(m_offsets);
-		std::shuffle(legacy.begin(), legacy.end(), std::mt19937(seed));
+		std::shuffle(legacy.begin(), legacy.end(), std::mt19937());
 	}
 
-	auto get() -> containers::span<std::byte const, Length> {
+	auto get() -> containers::span<std::byte const, length_t> {
 		auto const offset = m_offsets[m_offset_index];
-		if (m_offset_index == m_offsets.size() - 1_bi) {
+		if (m_offset_index == offset_count - 1_bi) {
 			m_offset_index = 0_bi;
 		} else {
 			++m_offset_index;
 		}
-		return containers::span(
-			containers::take_exactly(containers::drop(m_buffer, offset), m_length)
-		);
+		return containers::take_exactly(containers::drop(m_buffer, offset), m_length);
 	}
 
 private:
-	static constexpr auto max_page_size = 256_bi * 1024_bi;
-	using page_size_t = bounded::integer<1, bounded::normalize<max_page_size>>;
-	static auto page_size() -> page_size_t {
-		static auto const result = bounded::check_in_range<page_size_t>(
-			sysconf(_SC_PAGESIZE)
-		);
-		return result;
-	}
+	// Covers every position relative to a vector, a cache line, and a 4 KiB
+	// page. This doesn't need to match the actual page size.
+	static constexpr auto offset_count = 4096_bi;
 
 	containers::dynamic_array<std::byte> m_buffer;
-	Length m_length;
+	length_t m_length;
 	using offsets_t = containers::dynamic_array<
-		bounded::integer<0, bounded::normalize<max_page_size - 1_bi>>
+		bounded::integer<0, bounded::normalize<offset_count - 1_bi>>
 	>;
 	offsets_t m_offsets;
 	containers::index_type<offsets_t> m_offset_index = 0_bi;
 };
 
-auto set_bytes_per_iteration(
-	benchmark::State & state,
-	bounded::integer<64, bounded::normalize<blake3::simd_degree * 1024_bi * 1024_bi>> const bytes
-) -> void {
-	state.SetBytesProcessed(state.iterations() * std::int64_t(bytes));
-}
-
-void bench_single_compression(benchmark::State & state) {
-	auto cv = blake3::cv_t{1, 1, 1, 1, 1, 1, 1, 1};
-	auto input = random_input(blake3::block_length, 0);
-	auto const block = input.get();
-	for (auto _ : state) {
-		blake3::compress_in_place(
-			cv,
-			block,
-			blake3::block_length,
-			0,
-			std::byte(0x00)
-		);
-		benchmark::DoNotOptimize(cv);
-	}
-	set_bytes_per_iteration(state, blake3::block_length);
-}
-
-void bench_single_compression_xof(benchmark::State & state) {
-	auto const cv = blake3::cv_t{1, 1, 1, 1, 1, 1, 1, 1};
-	auto input = random_input(blake3::block_length, 0);
-	auto const block = input.get();
-	for (auto _ : state) {
-		auto out = blake3::compress_xof(
-			cv,
-			block,
-			blake3::block_length,
-			0,
-			std::byte(0x00)
-		);
-		benchmark::DoNotOptimize(out);
-	}
-	set_bytes_per_iteration(state, blake3::block_length);
-}
-
-auto many_inputs(
-	benchmark::State & state,
-	input_length_t const input_len,
-	bool const increment_counter
-) -> void {
-	auto inputs = containers::make_static_vector(containers::indexed_generate_n(
-		blake3::simd_degree,
-		[&](auto const index) { return random_input(input_len, std::size_t(index)); }
-	));
-	for (auto _ : state) {
-		auto const input_pointers = containers::make_static_vector(
-			containers::transform(inputs, [](random_input<input_length_t> & input) {
-				return containers::data(input.get());
-			})
-		);
-		auto out = containers::array<blake3::cv_bytes_t, blake3::simd_degree>();
-		auto const key = blake3::cv_t({});
-		blake3::hash_many(
-			input_pointers,
-			input_len / blake3::block_length,
-			key,
-			0,
-			increment_counter,
-			std::byte(0x00),
-			std::byte(0x00),
-			std::byte(0x00),
-			out
-		);
-		benchmark::DoNotOptimize(out);
-	}
-	set_bytes_per_iteration(state, blake3::simd_degree * input_len);
-}
-
-void bench_many_chunks(benchmark::State & state) {
-	many_inputs(state, blake3::chunk_length, true);
-}
-
-void bench_many_parents(benchmark::State & state) {
-	many_inputs(state, blake3::block_length, false);
-}
-
-void bench_incremental(benchmark::State & state, input_length_t const length) {
-	auto input = random_input(length, 0);
+auto bench_incremental(benchmark::State & state) -> void {
+	auto const length = get_length(state);
+	auto input = random_input(length);
 	for (auto _ : state) {
 		auto hasher = blake3::hasher();
-		auto const bytes = input.get();
-		hasher.update(bytes);
+		hasher.update(input.get());
 		auto out = hasher.finalize();
 		benchmark::DoNotOptimize(out);
 	}
 	set_bytes_per_iteration(state, length);
 }
 
-// This should be close to `bench_incremental_001_kib`, within 80% or so
-void bench_two_updates(benchmark::State & state) {
-	constexpr auto length = 1024_bi;
-	auto input = random_input(length, 0);
+// At the same length, this should be close to `bench_incremental`, within 80%
+// or so
+auto bench_two_updates(benchmark::State & state) -> void {
+	auto const length = get_length(state);
+	auto input = random_input(length);
 	for (auto _ : state) {
 		auto hasher = blake3::hasher();
 		auto const bytes = input.get();
@@ -183,31 +100,23 @@ void bench_two_updates(benchmark::State & state) {
 	set_bytes_per_iteration(state, length);
 }
 
-BENCHMARK(bench_single_compression);
-BENCHMARK(bench_single_compression_xof);
-BENCHMARK(bench_many_chunks);
-BENCHMARK(bench_many_parents);
-
-auto const registered = [] {
-	benchmark::RegisterBenchmark(
-		"bench_incremental/1_block",
-		bench_incremental,
-		blake3::block_length
-	);
-
-	for (auto const base : containers::array{64_bi, 1024_bi}) {
-		benchmark::RegisterBenchmark(
-			std::format("bench_incremental/{}", base),
-			bench_incremental,
-			base
-		);
+// The length is the length of the output. The input is a single block.
+auto bench_finalize(benchmark::State & state) -> void {
+	auto const length = get_length(state);
+	auto hasher = blake3::hasher();
+	hasher.update(random_bytes(64_bi));
+	auto out = containers::dynamic_array(containers::repeat_n(
+		length,
+		std::byte(0x00)
+	));
+	for (auto _ : state) {
+		benchmark::DoNotOptimize(hasher);
+		hasher.finalize(out);
+		benchmark::DoNotOptimize(out);
 	}
+	set_bytes_per_iteration(state, length);
+}
 
-	benchmark::RegisterBenchmark(
-		"bench_two_updates",
-		bench_two_updates
-	);
-
-	struct empty {};
-	return empty();
-}();
+BENCHMARK(bench_incremental)->RangeMultiplier(4)->Range(64, std::int64_t(max_length));
+BENCHMARK(bench_two_updates)->Arg(1024);
+BENCHMARK(bench_finalize)->Arg(64)->Arg(1024);
